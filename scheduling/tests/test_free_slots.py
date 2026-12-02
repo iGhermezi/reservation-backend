@@ -182,3 +182,41 @@ class FreeSlotsTests(TestCase):
         )
         slots = get_free_slots(self.provider, group, self.day)
         self.assertIn("10:00", [s.strftime("%H:%M") for s in slots])
+
+
+        
+    def test_appointment_started_previous_day_blocks_overlapping_slot(self):
+        # ساعات کاری روز موردنظر: نیمه‌شب تا ۳ بامداد
+        WorkingHour.objects.create(
+            provider=self.provider,
+            weekday=(self.day.weekday() + 2) % 7,
+            start_time=time(0, 0),
+            end_time=time(3, 0),
+        )
+
+        # نوبت از روز قبل شروع شده و تا نیمه‌شب روز موردنظر ادامه دارد.
+        Appointment.objects.create(
+            business=self.business,
+            customer=self.user,
+            provider=self.provider,
+            service=self.service,
+            start_at=timezone.make_aware(
+                datetime(2026, 11, 27, 23, 45)
+            ),
+            end_at=timezone.make_aware(
+                datetime(2026, 11, 28, 0, 30)
+            ),
+            duration_minutes=30,
+            price_final=100000,
+            deposit_amount=0,
+            status=Appointment.Status.CONFIRMED,
+        )
+
+        slots = get_free_slots(
+            self.provider,
+            self.service,
+            self.day,
+        )
+
+        self.assertNotIn(time(0, 0), slots)
+        self.assertIn(time(0, 30), slots)

@@ -67,20 +67,35 @@ def _base_intervals(provider, date):
 
 
 def _active_appointments(provider, date, now, exclude_appointment_id=None):
-    """نوبت‌های فعال امروز، بدون هولدهای منقضی."""
-    active_statuses = ["held", "pending_review", "awaiting_reupload", "confirmed"]
-    day_start = timezone.make_aware(datetime.combine(date, time.min))
+    """نوبت‌های فعالِ هم‌پوشان با روز موردنظر، بدون هولدهای منقضی."""
+    active_statuses = [
+        "held",
+        "pending_review",
+        "awaiting_reupload",
+        "confirmed",
+    ]
+
+    day_start = timezone.make_aware(
+        datetime.combine(date, time.min)
+    )
     day_end = timezone.make_aware(
         datetime.combine(date + timedelta(days=1), time.min)
     )
+
     queryset = provider.appointments.filter(
-        start_at__gte=day_start,
         start_at__lt=day_end,
+        end_at__gt=day_start,
         status__in=active_statuses,
-    ).exclude(status="held", occupies_until__lt=now)
+    ).exclude(
+        status="held",
+        occupies_until__lt=now,
+    )
+
     if exclude_appointment_id is not None:
         queryset = queryset.exclude(pk=exclude_appointment_id)
+
     return list(queryset)
+
 
 
 def _free_intervals(provider, date, now, exclude_appointment_id=None):

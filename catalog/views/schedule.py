@@ -1,0 +1,60 @@
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.viewsets import ModelViewSet
+
+from businesses.permissions import BusinessPermission
+from catalog.models import Provider, TimeOff, WorkingHour
+from catalog.serializers.working_hour import TimeOffSerializer, WorkingHourSerializer
+
+
+class ManageSchedulePermission(BusinessPermission):
+    required_permission = "schedule.manage"
+
+
+class WorkingHourViewSet(ModelViewSet):
+    serializer_class = WorkingHourSerializer
+    permission_classes = [IsAuthenticated, ManageSchedulePermission]
+
+    def get_provider(self):
+        return Provider.objects.get(
+            pk=self.kwargs["provider_pk"],
+            business_id=self.kwargs["business_pk"],
+        )
+
+    def get_queryset(self):
+        return WorkingHour.objects.filter(
+            provider_id=self.kwargs["provider_pk"],
+            provider__business_id=self.kwargs["business_pk"],
+        )
+
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        context["provider"] = self.get_provider()
+        return context
+
+    def perform_create(self, serializer):
+        serializer.save(provider=self.get_provider())
+
+
+class TimeOffViewSet(ModelViewSet):
+    serializer_class = TimeOffSerializer
+    permission_classes = [IsAuthenticated, ManageSchedulePermission]
+
+    def get_provider(self):
+        return Provider.objects.get(
+            pk=self.kwargs["provider_pk"],
+            business_id=self.kwargs["business_pk"],
+        )
+
+    def get_queryset(self):
+        return TimeOff.objects.filter(
+            provider_id=self.kwargs["provider_pk"],
+            provider__business_id=self.kwargs["business_pk"],
+        )
+
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        context["provider"] = self.get_provider()
+        return context
+
+    def perform_create(self, serializer):
+        serializer.save(provider=self.get_provider())

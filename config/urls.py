@@ -10,6 +10,44 @@ from accounts.views.auth import (
     LoginView, RefreshView, RegisterView, RequestOtpView, SetPasswordView,
     VerifyOtpView,
 )
+from catalog.views.service import ServiceViewSet
+
+service_list = ServiceViewSet.as_view({"get": "list", "post": "create"})
+service_detail = ServiceViewSet.as_view(
+    {"get": "retrieve", "put": "update", "patch": "partial_update", "delete": "destroy"}
+)
+from catalog.views.provider import ProviderViewSet
+
+provider_list = ProviderViewSet.as_view({"get": "list", "post": "create"})
+provider_detail = ProviderViewSet.as_view(
+    {"get": "retrieve", "put": "update", "patch": "partial_update", "delete": "destroy"}
+)
+from catalog.views.schedule import TimeOffViewSet, WorkingHourViewSet
+
+working_hour_list = WorkingHourViewSet.as_view({"get": "list", "post": "create"})
+working_hour_detail = WorkingHourViewSet.as_view(
+    {"get": "retrieve", "put": "update", "patch": "partial_update", "delete": "destroy"}
+)
+time_off_list = TimeOffViewSet.as_view({"get": "list", "post": "create"})
+time_off_detail = TimeOffViewSet.as_view(
+    {"get": "retrieve", "put": "update", "patch": "partial_update", "delete": "destroy"}
+)
+from catalog.views.extras import CustomFieldDefinitionViewSet, ServiceAddonViewSet
+
+custom_field_list = CustomFieldDefinitionViewSet.as_view({"get": "list", "post": "create"})
+custom_field_detail = CustomFieldDefinitionViewSet.as_view(
+    {"get": "retrieve", "put": "update", "patch": "partial_update", "delete": "destroy"}
+)
+addon_list = ServiceAddonViewSet.as_view({"get": "list", "post": "create"})
+addon_detail = ServiceAddonViewSet.as_view(
+    {"get": "retrieve", "put": "update", "patch": "partial_update", "delete": "destroy"}
+)
+from businesses.views.business import BusinessViewSet
+
+business_list = BusinessViewSet.as_view({"get": "list", "post": "create"})
+business_detail = BusinessViewSet.as_view(
+    {"get": "retrieve", "put": "update", "patch": "partial_update", "delete": "destroy"}
+)
 
 
 urlpatterns = [
@@ -24,9 +62,19 @@ urlpatterns = [
     path("api/v1/auth/refresh/", RefreshView.as_view(), name="token-refresh"),
     path("api/v1/bookings/<uuid:public_id>/cancel/",CancelBookingView.as_view(),name="cancel-booking",),
     path("api/v1/bookings/<uuid:public_id>/reschedule/",RescheduleBookingView.as_view(),name="reschedule-booking",),
-    path(
-        "api/v1/bookings/<uuid:public_id>/timeline/",
-        AppointmentTimelineView.as_view(),
-        name="appointment-timeline",
-    ),
+    path("api/v1/bookings/<uuid:public_id>/timeline/",AppointmentTimelineView.as_view(),name="appointment-timeline",),
+    path("api/v1/businesses/<int:business_pk>/services/", service_list, name="service-list"),
+    path("api/v1/businesses/<int:business_pk>/services/<int:pk>/", service_detail, name="service-detail"),
+    path("api/v1/businesses/<int:business_pk>/providers/", provider_list, name="provider-list"),
+    path("api/v1/businesses/<int:business_pk>/providers/<int:pk>/", provider_detail, name="provider-detail"),
+    path("api/v1/businesses/<int:business_pk>/providers/<int:provider_pk>/working-hours/", working_hour_list, name="working-hour-list"),
+    path("api/v1/businesses/<int:business_pk>/providers/<int:provider_pk>/working-hours/<int:pk>/", working_hour_detail, name="working-hour-detail"),
+    path("api/v1/businesses/<int:business_pk>/providers/<int:provider_pk>/time-offs/", time_off_list, name="time-off-list"),
+    path("api/v1/businesses/<int:business_pk>/providers/<int:provider_pk>/time-offs/<int:pk>/", time_off_detail, name="time-off-detail"),
+    path("api/v1/businesses/<int:business_pk>/services/<int:service_pk>/custom-fields/", custom_field_list, name="custom-field-list"),
+    path("api/v1/businesses/<int:business_pk>/services/<int:service_pk>/custom-fields/<int:pk>/", custom_field_detail, name="custom-field-detail"),
+    path("api/v1/businesses/<int:business_pk>/services/<int:service_pk>/addons/", addon_list, name="addon-list"),
+    path("api/v1/businesses/<int:business_pk>/services/<int:service_pk>/addons/<int:pk>/", addon_detail, name="addon-detail"),
+    path("api/v1/businesses/", business_list, name="business-list"),
+    path("api/v1/businesses/<int:pk>/", business_detail, name="business-detail"),  
 ]
