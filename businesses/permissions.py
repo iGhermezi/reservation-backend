@@ -13,6 +13,9 @@ def _business_of(obj):
     provider = getattr(obj, "provider", None)
     if provider is not None:
         return getattr(provider, "business", None)
+    service = getattr(obj, "service", None)
+    if service is not None:
+        return getattr(service, "business", None)
     return None
 
 

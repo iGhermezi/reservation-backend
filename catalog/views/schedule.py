@@ -1,3 +1,4 @@
+from django.shortcuts import get_object_or_404
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.viewsets import ModelViewSet
 
@@ -15,7 +16,8 @@ class WorkingHourViewSet(ModelViewSet):
     permission_classes = [IsAuthenticated, ManageSchedulePermission]
 
     def get_provider(self):
-        return Provider.objects.get(
+        return get_object_or_404(
+            Provider,
             pk=self.kwargs["provider_pk"],
             business_id=self.kwargs["business_pk"],
         )
@@ -40,7 +42,8 @@ class TimeOffViewSet(ModelViewSet):
     permission_classes = [IsAuthenticated, ManageSchedulePermission]
 
     def get_provider(self):
-        return Provider.objects.get(
+        return get_object_or_404(
+            Provider,
             pk=self.kwargs["provider_pk"],
             business_id=self.kwargs["business_pk"],
         )

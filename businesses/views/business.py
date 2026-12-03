@@ -1,4 +1,5 @@
 from django.utils import timezone
+from django.db import transaction
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.viewsets import ModelViewSet
 
@@ -45,14 +46,15 @@ class BusinessViewSet(ModelViewSet):
         ).distinct()
 
     def perform_create(self, serializer):
-        business = serializer.save()
-        Membership.objects.create(
-            user=self.request.user,
-            business=business,
-            role=Membership.Role.OWNER,
-            permissions=list(PERMISSIONS),
-            created_by=self.request.user,
-        )
+        with transaction.atomic():
+            business = serializer.save()
+            Membership.objects.create(
+                user=self.request.user,
+                business=business,
+                role=Membership.Role.OWNER,
+                permissions=list(PERMISSIONS),
+                created_by=self.request.user,
+            )
 
     def perform_update(self, serializer):
         was_active = serializer.instance.is_active
@@ -61,5 +63,24 @@ class BusinessViewSet(ModelViewSet):
                 deactivated_by=Business.DeactivatedBy.OWNER,
                 deactivated_at=timezone.now(),
             )
+        elif serializer.validated_data.get("is_active") is True:
+            serializer.save(
+                deactivated_by=None,
+                deactivated_at=None,
+                deactivated_reason="",
+            )
         else:
             serializer.save()
+
+    def perform_destroy(self, instance):
+        instance.is_active = False
+        instance.deactivated_by = Business.DeactivatedBy.OWNER
+        instance.deactivated_at = timezone.now()
+        instance.save(
+            update_fields=[
+                "is_active",
+                "deactivated_by",
+                "deactivated_at",
+                "updated_at",
+            ]
+        )

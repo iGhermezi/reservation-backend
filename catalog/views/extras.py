@@ -1,3 +1,6 @@
+from django.db import IntegrityError, transaction
+from django.shortcuts import get_object_or_404
+from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.viewsets import ModelViewSet
 
@@ -18,7 +21,8 @@ class CustomFieldDefinitionViewSet(ModelViewSet):
     permission_classes = [IsAuthenticated, ManageExtrasPermission]
 
     def get_service(self):
-        return Service.objects.get(
+        return get_object_or_404(
+            Service,
             pk=self.kwargs["service_pk"],
             business_id=self.kwargs["business_pk"],
         )
@@ -35,7 +39,22 @@ class CustomFieldDefinitionViewSet(ModelViewSet):
         return context
 
     def perform_create(self, serializer):
-        serializer.save(service=self.get_service())
+        try:
+            with transaction.atomic():
+                serializer.save(service=self.get_service())
+        except IntegrityError as exc:
+            raise ValidationError(
+                {"key": "فیلدی با این کلید در این خدمت وجود دارد"}
+            ) from exc
+
+    def perform_update(self, serializer):
+        try:
+            with transaction.atomic():
+                serializer.save()
+        except IntegrityError as exc:
+            raise ValidationError(
+                {"key": "فیلدی با این کلید در این خدمت وجود دارد"}
+            ) from exc
 
 
 class ServiceAddonViewSet(ModelViewSet):
@@ -43,7 +62,8 @@ class ServiceAddonViewSet(ModelViewSet):
     permission_classes = [IsAuthenticated, ManageExtrasPermission]
 
     def get_service(self):
-        return Service.objects.get(
+        return get_object_or_404(
+            Service,
             pk=self.kwargs["service_pk"],
             business_id=self.kwargs["business_pk"],
         )

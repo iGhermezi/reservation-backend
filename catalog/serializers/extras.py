@@ -12,10 +12,19 @@ class CustomFieldDefinitionSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         field_type = attrs.get("field_type", getattr(self.instance, "field_type", None))
         choices = attrs.get("choices", getattr(self.instance, "choices", None))
-        if field_type == "choice" and not choices:
-            raise serializers.ValidationError(
-                {"choices": "فیلد از نوع انتخاب باید حداقل یک گزینه داشته باشد"}
-            )
+        if field_type == "choice":
+            if (
+                not isinstance(choices, list)
+                or not choices
+                or any(not isinstance(choice, str) or not choice.strip() for choice in choices)
+                or len(choices) != len(set(choices))
+            ):
+                raise serializers.ValidationError(
+                    {"choices": "گزینه‌ها باید فهرستی از متن‌های یکتا و غیرخالی باشند"}
+                )
+        else:
+            attrs["choices"] = []
+
         service = self.context.get("service")
         key = attrs.get("key", getattr(self.instance, "key", None))
         if key and service is not None:

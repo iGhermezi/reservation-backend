@@ -41,7 +41,7 @@ class ServiceSerializer(serializers.ModelSerializer):
         name = attrs.get("name", getattr(instance, "name", None))
         if name and business is not None:
             exists = Service.objects.filter(
-                business=business, name=name
+                business=business, name=name, is_active=True
             ).exclude(pk=instance.pk or 0).exists()
             if exists:
                 raise serializers.ValidationError(

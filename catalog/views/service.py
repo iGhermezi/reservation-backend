@@ -1,3 +1,6 @@
+from django.db import IntegrityError, transaction
+from django.shortcuts import get_object_or_404
+from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.viewsets import ModelViewSet
 
@@ -16,7 +19,7 @@ class ServiceViewSet(ModelViewSet):
     permission_classes = [IsAuthenticated, ManageServicesPermission]
 
     def get_business(self):
-        return Business.objects.get(pk=self.kwargs["business_pk"])
+        return get_object_or_404(Business, pk=self.kwargs["business_pk"])
 
     def get_queryset(self):
         return Service.objects.filter(
@@ -29,7 +32,22 @@ class ServiceViewSet(ModelViewSet):
         return context
 
     def perform_create(self, serializer):
-        serializer.save(business=self.get_business())
+        try:
+            with transaction.atomic():
+                serializer.save(business=self.get_business())
+        except IntegrityError as exc:
+            raise ValidationError(
+                {"name": "خدمتی با این نام در این کسب‌وکار وجود دارد"}
+            ) from exc
+
+    def perform_update(self, serializer):
+        try:
+            with transaction.atomic():
+                serializer.save()
+        except IntegrityError as exc:
+            raise ValidationError(
+                {"name": "خدمتی با این نام در این کسب‌وکار وجود دارد"}
+            ) from exc
 
     def perform_destroy(self, instance):
         instance.is_active = False

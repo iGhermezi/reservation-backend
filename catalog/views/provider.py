@@ -1,3 +1,4 @@
+from django.shortcuts import get_object_or_404
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.viewsets import ModelViewSet
 
@@ -16,7 +17,7 @@ class ProviderViewSet(ModelViewSet):
     permission_classes = [IsAuthenticated, ManageProvidersPermission]
 
     def get_business(self):
-        return Business.objects.get(pk=self.kwargs["business_pk"])
+        return get_object_or_404(Business, pk=self.kwargs["business_pk"])
 
     def get_queryset(self):
         return Provider.objects.filter(business_id=self.kwargs["business_pk"])
