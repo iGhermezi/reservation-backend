@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
@@ -58,7 +58,15 @@ class BookingCompleteTests(TestCase):
         self.addon = ServiceAddon.objects.create(
             service=self.service, name="نسخه اضافه", price=30000
         )
-        self.saturday = datetime(2026, 11, 28, 9, 0, tzinfo=timezone.get_current_timezone())
+        today = timezone.localdate()
+        days_until_saturday = (5 - today.weekday()) % 7 or 7
+        self.saturday = timezone.make_aware(
+            datetime.combine(
+                today + timedelta(days=days_until_saturday),
+                time(9, 0),
+            ),
+            timezone.get_current_timezone(),
+        )
 
     def make_booking(self, **kwargs):
         kwargs.setdefault("custom_values", {"companions": 1})
