@@ -116,6 +116,9 @@ class BookingCompleteTests(TestCase):
 
     def test_cancel_more_than_24h_refunds_85_percent(self):
         appt = self.make_booking()
+        appt.status = Appointment.Status.CONFIRMED
+        appt.occupies_until = None
+        appt.save(update_fields=["status", "occupies_until"])
         result = cancel_appointment(appt, by_user=self.user)
         self.assertEqual(result["refund_rate"], Decimal("0.85"))
         self.assertEqual(result["refund_amount"], 50000 * Decimal("0.85"))

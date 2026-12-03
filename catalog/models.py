@@ -126,6 +126,25 @@ class WorkingHour(BaseModel):
             and self.start_time >= self.end_time
         ):
             raise ValidationError("start_time must be before end_time.")
+        if (
+            self.provider_id
+            and self.weekday is not None
+            and self.start_time is not None
+            and self.end_time is not None
+            and self.start_time < self.end_time
+        ):
+            overlapping_hours = type(self).objects.filter(
+                provider_id=self.provider_id,
+                weekday=self.weekday,
+                start_time__lt=self.end_time,
+                end_time__gt=self.start_time,
+            )
+            if self.pk:
+                overlapping_hours = overlapping_hours.exclude(pk=self.pk)
+            if overlapping_hours.exists():
+                raise ValidationError(
+                    {"start_time": "Working hours cannot overlap."}
+                )
 
     def __str__(self):
         return f"{self.provider.display_name} - {self.weekday}: {self.start_time} to {self.end_time}"

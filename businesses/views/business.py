@@ -1,5 +1,6 @@
 from django.utils import timezone
 from django.db import transaction
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.viewsets import ModelViewSet
 
@@ -64,6 +65,14 @@ class BusinessViewSet(ModelViewSet):
                 deactivated_at=timezone.now(),
             )
         elif serializer.validated_data.get("is_active") is True:
+            if (
+                not was_active
+                and serializer.instance.deactivated_by
+                == Business.DeactivatedBy.SUPPORT
+            ):
+                raise PermissionDenied(
+                    "فعال‌سازی کسب‌وکار تعلیق‌شده توسط پشتیبانی مجاز نیست"
+                )
             serializer.save(
                 deactivated_by=None,
                 deactivated_at=None,

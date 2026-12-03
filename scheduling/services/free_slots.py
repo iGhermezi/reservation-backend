@@ -31,12 +31,16 @@ def get_free_slots(provider, service, date, duration_minutes=None, exclude_appoi
             if not skip_past or current >= now:
                 candidate_end = current + timedelta(minutes=duration)
                 count = 0
+                blocked_by_other_service = False
                 for appt in active:
                     appt_start = timezone.localtime(appt.start_at)
                     appt_end = timezone.localtime(appt.end_at)
                     if overlaps(current, candidate_end, appt_start, appt_end):
+                        if appt.service_id != service.id:
+                            blocked_by_other_service = True
+                            break
                         count += 1
-                if count < service.capacity:
+                if not blocked_by_other_service and count < service.capacity:
                     slots.append(current.time())
             current += timedelta(minutes=step)
     return slots
@@ -51,6 +55,7 @@ def _base_intervals(provider, date):
             timezone.make_aware(datetime.combine(date, wh.start_time)),
             timezone.make_aware(datetime.combine(date, wh.end_time)),
         ))
+    intervals = _merge_intervals(intervals)
     for to in provider.time_offs.filter(date=date):
         if to.start_time is None and to.end_time is None:
             return []
@@ -63,7 +68,17 @@ def _base_intervals(provider, date):
             for start, end in intervals
             for piece in subtract_interval(start, end, off_start, off_end)
         ]
-    return intervals
+    return _merge_intervals(intervals)
+
+
+def _merge_intervals(intervals):
+    merged = []
+    for start, end in sorted(intervals):
+        if merged and start <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], end))
+        else:
+            merged.append((start, end))
+    return merged
 
 
 def _active_appointments(provider, date, now, exclude_appointment_id=None):
