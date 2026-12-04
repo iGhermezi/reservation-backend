@@ -17,16 +17,16 @@ class Appointment(BaseModel):
 
     public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     business = models.ForeignKey(
-        "businesses.Business", on_delete=models.CASCADE, related_name="appointments"
+        "businesses.Business", on_delete=models.PROTECT, related_name="appointments"
     )
     customer = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="appointments"
     )
     provider = models.ForeignKey(
-        "catalog.Provider", on_delete=models.CASCADE, related_name="appointments"
+        "catalog.Provider", on_delete=models.PROTECT, related_name="appointments"
     )
     service = models.ForeignKey(
-        "catalog.Service", on_delete=models.CASCADE, related_name="appointments"
+        "catalog.Service", on_delete=models.PROTECT, related_name="appointments"
     )
     start_at = models.DateTimeField()
     end_at = models.DateTimeField()
@@ -53,5 +53,47 @@ class Appointment(BaseModel):
     name_snapshot = models.CharField(max_length=100, blank=True, default="")
     phone_snapshot = models.CharField(max_length=15, blank=True, default="")
 
+    class Meta:
+        indexes = [
+            models.Index(
+                fields=["provider", "start_at"],
+                name="appt_provider_start_idx",
+            ),
+            models.Index(
+                fields=["business", "start_at"],
+                name="appt_business_start_idx",
+            ),
+        ]
+
     def __str__(self):
         return f"{self.public_id} - {self.status}"
+
+class AppointmentLog(BaseModel):
+    class Action(models.TextChoices):
+        CREATED = "created", "ساخته شد"
+        CANCELLED = "cancelled", "لغو شد"
+        RESCHEDULED = "rescheduled", "تغییر زمان"
+
+    appointment = models.ForeignKey(
+        Appointment, on_delete=models.CASCADE, related_name="logs"
+    )
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="appointment_logs",
+    )
+    action = models.CharField(max_length=20, choices=Action.choices)
+    note = models.CharField(max_length=200, blank=True, default="")
+
+    class Meta:
+        indexes = [
+            models.Index(
+                fields=["appointment", "created_at"],
+                name="applog_appt_created_idx",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.appointment.public_id} - {self.action}"
