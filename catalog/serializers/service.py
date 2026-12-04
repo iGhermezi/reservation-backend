@@ -130,30 +130,52 @@ class ServiceSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError(
                     {"name": "خدمتی با این نام در این کسب‌وکار وجود دارد"}
                 )
-        try:
-            instance.full_clean(exclude=["providers"], validate_unique=False)
-        except DjangoValidationError as exc:
-            raise serializers.ValidationError(exc.message_dict)
-        _validate_existing_appointments(instance, self.instance, attrs)
+        if self.instance is None:
+            try:
+                instance.full_clean(exclude=["providers"], validate_unique=False)
+            except DjangoValidationError as exc:
+                raise serializers.ValidationError(exc.message_dict)
         return attrs
 
     def update(self, instance, validated_data):
         provider_values = validated_data.pop("providers", None)
         with transaction.atomic():
-            provider_ids = set(
-                instance.providers.values_list("id", flat=True)
-            )
+            Service.objects.select_for_update().get(pk=instance.pk)
+            instance.refresh_from_db()
+
+            provider_ids = set(instance.providers.values_list("id", flat=True))
             if provider_values is not None:
                 provider_ids.update(provider.id for provider in provider_values)
-            list(
+            locked_providers = list(
                 Provider.objects.select_for_update()
                 .filter(id__in=provider_ids)
                 .order_by("id")
             )
+            if provider_values is not None:
+                providers_by_id = {provider.pk: provider for provider in locked_providers}
+                if len(providers_by_id) != len(provider_ids) or any(
+                    not providers_by_id[provider.pk].is_active
+                    or providers_by_id[provider.pk].business_id != instance.business_id
+                    for provider in provider_values
+                ):
+                    raise serializers.ValidationError(
+                        {"providers": "ارائه‌دهنده باید فعال و متعلق به همین کسب‌وکار باشد"}
+                    )
+                provider_values = [
+                    providers_by_id[provider.pk] for provider in provider_values
+                ]
 
             candidate = copy(instance)
             for field, value in validated_data.items():
                 setattr(candidate, field, value)
+            if candidate.name and Service.objects.filter(
+                business_id=candidate.business_id,
+                name=candidate.name,
+                is_active=True,
+            ).exclude(pk=candidate.pk).exists():
+                raise serializers.ValidationError(
+                    {"name": "خدمتی با این نام در این کسب‌وکار وجود دارد"}
+                )
             try:
                 candidate.full_clean(exclude=["providers"], validate_unique=False)
             except DjangoValidationError as exc:
@@ -167,7 +189,8 @@ class ServiceSerializer(serializers.ModelSerializer):
 
             for field, value in validated_data.items():
                 setattr(instance, field, value)
-            instance.save()
+            if validated_data:
+                instance.save(update_fields=[*validated_data, "updated_at"])
             if provider_values is not None:
                 instance.providers.set(provider_values)
         return instance

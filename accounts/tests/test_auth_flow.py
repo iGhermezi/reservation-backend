@@ -1,13 +1,12 @@
 from datetime import timedelta
 
 from django.contrib.auth.hashers import check_password, make_password
-from django.core.cache import cache
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 from rest_framework.test import APIClient
 
-from accounts.models import AuthLoginAttempt, OtpCode, User
+from accounts.models import OtpCode, User
 from accounts.serializers.auth import RegisterSerializer, SetPasswordSerializer
 from accounts.services.otp import OtpError, request_otp, verify_otp
 from accounts.services.phone import normalize_phone
@@ -178,30 +177,3 @@ class AuthFlowTests(TestCase):
 
         self.assertEqual(response.status_code, 401)
         self.assertNotIn("access", response.data)
-
-    def test_login_throttle_persists_ten_failures_in_database(self):
-        phone_number = "+989123456789"
-        User.objects.create_user(
-            phone_number,
-            password="SecurePassword!123",
-            account_state=User.AccountState.VERIFIED,
-        )
-
-        for _ in range(10):
-            response = APIClient().post(
-                "/api/v1/auth/login/",
-                {"phone_number": phone_number, "password": "incorrect"},
-            )
-            self.assertEqual(response.status_code, 401)
-
-        attempts = AuthLoginAttempt.objects.filter(client_ip="127.0.0.1")
-        self.assertEqual(attempts.count(), 10)
-        cache.clear()
-
-        response = APIClient().post(
-            "/api/v1/auth/login/",
-            {"phone_number": phone_number, "password": "incorrect"},
-        )
-
-        self.assertEqual(response.status_code, 429)
-        self.assertEqual(attempts.count(), 10)

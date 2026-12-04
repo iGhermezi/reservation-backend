@@ -1,0 +1,140 @@
+from concurrent.futures import ThreadPoolExecutor
+from datetime import time
+from threading import Barrier
+
+from django.db import close_old_connections
+from django.test import TestCase, TransactionTestCase
+from django.utils import timezone
+from rest_framework import serializers
+
+from businesses.models import Business
+from catalog.models import Provider, TimeOff, WorkingHour
+from catalog.serializers.working_hour import (
+    TimeOffSerializer,
+    WorkingHourSerializer,
+)
+from catalog.tests.test_helpers import CatalogGuardTestMixin
+
+
+class WorkingHourGuardTests(CatalogGuardTestMixin, TestCase):
+    def test_working_hour_edit_cannot_leave_confirmed_appointment_outside_hours(self):
+        day = self.future_day()
+        weekday = (day.weekday() + 2) % 7
+        working_hour = WorkingHour.objects.create(
+            provider=self.provider,
+            weekday=weekday,
+            start_time=time(9),
+            end_time=time(12),
+        )
+        self.make_appointment(day=day)
+
+        serializer = WorkingHourSerializer(
+            working_hour,
+            data={
+                "weekday": weekday,
+                "start_time": time(9),
+                "end_time": time(9, 30),
+            },
+            context={"provider": self.provider},
+        )
+
+        self.assertFalse(serializer.is_valid())
+
+    def test_time_off_edit_cannot_cover_confirmed_appointment(self):
+        day = self.future_day()
+        time_off = TimeOff.objects.create(
+            provider=self.provider,
+            date=day,
+            start_time=time(12),
+            end_time=time(13),
+        )
+        self.make_appointment(day=day)
+
+        serializer = TimeOffSerializer(
+            time_off,
+            data={
+                "date": day.isoformat(),
+                "start_time": "09:30",
+                "end_time": "10:30",
+            },
+            context={"provider": self.provider},
+        )
+
+        self.assertFalse(serializer.is_valid())
+
+    def test_existing_time_off_overlap_remains_allowed_when_interval_expands(self):
+        day = self.future_day()
+        time_off = TimeOff.objects.create(
+            provider=self.provider,
+            date=day,
+            start_time=time(10),
+            end_time=time(11),
+        )
+        self.make_appointment(day=day)
+        serializer = TimeOffSerializer(
+            time_off,
+            data={
+                "date": day.isoformat(),
+                "start_time": "09:30",
+                "end_time": "11:30",
+            },
+            context={"provider": self.provider},
+        )
+
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        serializer.save()
+
+
+class WorkingHourConcurrencyTests(TransactionTestCase):
+    def setUp(self):
+        self.business = Business.objects.create(
+            name="Concurrent business",
+            slug="working-hour-race-test",
+            city="Tehran",
+        )
+        self.provider = Provider.objects.create(
+            business=self.business,
+            display_name="Concurrent provider",
+        )
+
+    def test_simultaneous_overlapping_working_hours_only_allow_one_create(self):
+        barrier = Barrier(2)
+        provider_id = self.provider.pk
+
+        def create_working_hour(start_time, end_time):
+            close_old_connections()
+            try:
+                provider = Provider.objects.get(pk=provider_id)
+                serializer = WorkingHourSerializer(
+                    data={
+                        "weekday": 0,
+                        "start_time": start_time,
+                        "end_time": end_time,
+                    },
+                    context={"provider": provider},
+                )
+                if not serializer.is_valid():
+                    return "invalid"
+
+                barrier.wait(timeout=10)
+                try:
+                    serializer.save()
+                except serializers.ValidationError:
+                    return "overlap"
+                return "created"
+            finally:
+                close_old_connections()
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            results = list(
+                executor.map(
+                    lambda interval: create_working_hour(*interval),
+                    [(time(9), time(10)), (time(9, 30), time(10, 30))],
+                )
+            )
+
+        self.assertCountEqual(results, ["created", "overlap"])
+        self.assertEqual(
+            WorkingHour.objects.filter(provider=self.provider).count(),
+            1,
+        )
