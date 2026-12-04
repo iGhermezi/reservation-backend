@@ -11,6 +11,7 @@ from accounts.serializers.auth import (
     SetPasswordSerializer, VerifyOtpSerializer,
 )
 from accounts.services.otp import OtpError, OtpRateLimitError, request_otp, verify_otp
+from accounts.throttles import DatabaseLoginThrottle
 
 
 class RegisterView(APIView):
@@ -70,7 +71,7 @@ class VerifyOtpView(APIView):
 
 class LoginView(TokenObtainPairView):
     serializer_class = LoginSerializer
-    throttle_classes = [ScopedRateThrottle]
+    throttle_classes = [DatabaseLoginThrottle]
     throttle_scope = "auth-login"
 
 

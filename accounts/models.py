@@ -77,3 +77,20 @@ class OtpCode(models.Model):
 
     def __str__(self):
         return f"{self.phone_number} ({'used' if self.is_used else 'active'})"
+
+
+class AuthLoginAttempt(models.Model):
+    client_ip = models.CharField(max_length=255)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [
+            models.Index(
+                fields=["created_at"],
+                name="auth_login_created_idx",
+            ),
+            models.Index(
+                fields=["client_ip", "created_at"],
+                name="auth_login_ip_created_idx",
+            ),
+        ]

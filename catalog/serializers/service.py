@@ -1,12 +1,91 @@
+from copy import copy
+
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
+from django.utils import timezone
 from rest_framework import serializers
 
+from appointments.models import Appointment
 from catalog.models import Provider, Service
+from scheduling.services.duration import resolve_duration
+
+
+ACTIVE_APPOINTMENT_STATUSES = [
+    Appointment.Status.HELD,
+    Appointment.Status.PENDING_REVIEW,
+    Appointment.Status.AWAITING_REUPLOAD,
+    Appointment.Status.CONFIRMED,
+]
+
+
+def _active_service_appointments(service):
+    now = timezone.now()
+    return Appointment.objects.filter(
+        service=service,
+        status__in=ACTIVE_APPOINTMENT_STATUSES,
+        end_at__gt=now,
+    ).exclude(
+        status=Appointment.Status.HELD,
+        occupies_until__lt=now,
+    )
+
+
+def _validate_existing_appointments(instance, original, attrs):
+    if original is None:
+        return
+
+    appointments = list(_active_service_appointments(original))
+    if (
+        "capacity" in attrs
+        and attrs["capacity"] < original.capacity
+        and appointments
+    ):
+        events_by_provider = {}
+        for appointment in appointments:
+            events_by_provider.setdefault(appointment.provider_id, []).extend(
+                [(appointment.start_at, 1), (appointment.end_at, -1)]
+            )
+        maximum = 0
+        for events in events_by_provider.values():
+            concurrent = 0
+            for _, change in sorted(events, key=lambda event: (event[0], event[1])):
+                concurrent += change
+                maximum = max(maximum, concurrent)
+        if instance.capacity < maximum:
+            raise serializers.ValidationError(
+                {"capacity": "ظرفیت از تعداد نوبت‌های فعال هم‌زمان کمتر است"}
+            )
+
+    duration_fields = {
+        "duration_type",
+        "duration_minutes",
+        "min_minutes",
+        "max_minutes",
+        "step_minutes",
+    }
+    if duration_fields.intersection(attrs):
+        for appointment in appointments:
+            try:
+                resolve_duration(instance, appointment.duration_minutes)
+            except ValueError as exc:
+                raise serializers.ValidationError(
+                    {"duration_minutes": "تغییر مدت با یک نوبت فعال سازگار نیست"}
+                ) from exc
+
+    if "providers" in attrs:
+        provider_ids = {provider.id for provider in attrs["providers"]}
+        if any(
+            appointment.provider_id not in provider_ids
+            for appointment in appointments
+        ):
+            raise serializers.ValidationError(
+                {"providers": "ارائه‌دهنده یک نوبت فعال را نمی‌توان حذف کرد"}
+            )
 
 
 class ServiceSerializer(serializers.ModelSerializer):
     providers = serializers.PrimaryKeyRelatedField(
-        many=True, queryset=Provider.objects.all(), required=False
+        many=True, queryset=Provider.objects.filter(is_active=True), required=False
     )
 
     class Meta:
@@ -23,6 +102,10 @@ class ServiceSerializer(serializers.ModelSerializer):
         business = self.context.get("business")
         if business is not None:
             for provider in value:
+                if not provider.is_active:
+                    raise serializers.ValidationError(
+                        "ارائه‌دهنده غیرفعال است"
+                    )
                 if provider.business_id != business.id:
                     raise serializers.ValidationError(
                         "ارائه‌دهنده باید متعلق به همین کسب‌وکار باشد"
@@ -30,7 +113,7 @@ class ServiceSerializer(serializers.ModelSerializer):
         return value
 
     def validate(self, attrs):
-        instance = self.instance or Service()
+        instance = copy(self.instance) if self.instance else Service()
         for field, value in attrs.items():
             if field == "providers":
                 continue
@@ -51,4 +134,40 @@ class ServiceSerializer(serializers.ModelSerializer):
             instance.full_clean(exclude=["providers"], validate_unique=False)
         except DjangoValidationError as exc:
             raise serializers.ValidationError(exc.message_dict)
+        _validate_existing_appointments(instance, self.instance, attrs)
         return attrs
+
+    def update(self, instance, validated_data):
+        provider_values = validated_data.pop("providers", None)
+        with transaction.atomic():
+            provider_ids = set(
+                instance.providers.values_list("id", flat=True)
+            )
+            if provider_values is not None:
+                provider_ids.update(provider.id for provider in provider_values)
+            list(
+                Provider.objects.select_for_update()
+                .filter(id__in=provider_ids)
+                .order_by("id")
+            )
+
+            candidate = copy(instance)
+            for field, value in validated_data.items():
+                setattr(candidate, field, value)
+            try:
+                candidate.full_clean(exclude=["providers"], validate_unique=False)
+            except DjangoValidationError as exc:
+                raise serializers.ValidationError(exc.message_dict) from exc
+            compatibility_attrs = dict(validated_data)
+            if provider_values is not None:
+                compatibility_attrs["providers"] = provider_values
+            _validate_existing_appointments(
+                candidate, instance, compatibility_attrs
+            )
+
+            for field, value in validated_data.items():
+                setattr(instance, field, value)
+            instance.save()
+            if provider_values is not None:
+                instance.providers.set(provider_values)
+        return instance

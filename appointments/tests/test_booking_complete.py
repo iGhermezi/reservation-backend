@@ -115,6 +115,7 @@ class BookingCompleteTests(TestCase):
     # --- لغو ---
 
     def test_cancel_more_than_24h_refunds_85_percent(self):
+        self.saturday += timedelta(days=7)
         appt = self.make_booking()
         appt.status = Appointment.Status.CONFIRMED
         appt.occupies_until = None

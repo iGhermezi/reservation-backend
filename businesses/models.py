@@ -42,7 +42,6 @@ class Business(BaseModel):
 
 PERMISSIONS = (
     "appointments.view",
-    "appointments.create_manual",
     "appointments.manage",
     "appointments.record_attendance",
     "appointments.view_log",
@@ -57,7 +56,6 @@ PERMISSIONS = (
 
 # قالب‌های آماده دسترسی کارورز
 STAFF_PERMISSION_TEMPLATES = {
-    "secretary": ["appointments.view", "appointments.create_manual", "appointments.manage"],
     "viewer": ["appointments.view"],
     "page_manager": ["appointments.view", "page.edit"],
     "full": list(PERMISSIONS),
