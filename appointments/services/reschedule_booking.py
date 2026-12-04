@@ -72,12 +72,24 @@ def reschedule_appointment(appointment, by_user, new_start_at):
             provider = Provider.objects.select_for_update().get(
                 id=locked.provider_id
             )
+            service = locked.service
+            if (
+                provider.business_id != service.business_id
+                or not provider.business.is_active
+                or not service.business.is_active
+                or not provider.is_active
+                or not service.is_active
+                or not service.providers.filter(pk=provider.pk).exists()
+            ):
+                raise RescheduleValidationError(
+                    "این خدمت یا ارائه‌دهنده برای رزرو فعال نیست"
+                )
             new_end_at = new_start_at + timedelta(minutes=locked.duration_minutes)
 
             local = timezone.localtime(new_start_at)
             free = get_free_slots(
                 provider,
-                locked.service,
+                service,
                 local.date(),
                 duration_minutes=locked.duration_minutes,
                 exclude_appointment_id=locked.pk,

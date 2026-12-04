@@ -18,6 +18,20 @@ class FreeSlotsView(APIView):
                 {"detail": "ارائه‌دهنده یا خدمت پیدا نشد", "code": "not_found"},
                 status=400,
             )
+        if (
+            not provider.business.is_active
+            or not service.business.is_active
+            or not provider.is_active
+            or not service.is_active
+            or not service.providers.filter(pk=provider.pk).exists()
+        ):
+            return Response(
+                {
+                    "detail": "ارائه‌دهنده یا خدمت برای رزرو فعال نیست",
+                    "code": "validation_error",
+                },
+                status=400,
+            )
         try:
             slots = get_free_slots(
                 provider,

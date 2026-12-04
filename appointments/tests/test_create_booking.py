@@ -1,4 +1,4 @@
-from datetime import date, time, datetime, timedelta
+from datetime import datetime, time, timedelta
 
 from django.test import TestCase
 from django.utils import timezone
@@ -41,7 +41,14 @@ class CreateBookingTests(TestCase):
             start_time=time(9, 0),
             end_time=time(12, 0),
         )
-        self.start = timezone.make_aware(datetime(2026, 11, 28, 10, 0))
+        today = timezone.localdate()
+        days_until_saturday = (5 - today.weekday()) % 7 or 7
+        self.start = timezone.make_aware(
+            datetime.combine(
+                today + timedelta(days=days_until_saturday),
+                time(10, 0),
+            )
+        )
 
     def test_booking_creates_held_appointment(self):
         appt = create_booking(
@@ -103,7 +110,7 @@ class CreateBookingTests(TestCase):
                 customer=self.user,
                 provider_id=other_provider.id,
                 service=self.service,
-                start_at=timezone.make_aware(datetime(2026, 11, 28, 10, 0)),
+                start_at=self.start,
             )
 
     def test_booking_inactive_service_fails(self):

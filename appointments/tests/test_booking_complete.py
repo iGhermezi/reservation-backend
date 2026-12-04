@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
@@ -58,7 +58,15 @@ class BookingCompleteTests(TestCase):
         self.addon = ServiceAddon.objects.create(
             service=self.service, name="نسخه اضافه", price=30000
         )
-        self.saturday = datetime(2026, 11, 28, 9, 0, tzinfo=timezone.get_current_timezone())
+        today = timezone.localdate()
+        days_until_saturday = (5 - today.weekday()) % 7 or 7
+        self.saturday = timezone.make_aware(
+            datetime.combine(
+                today + timedelta(days=days_until_saturday),
+                time(9, 0),
+            ),
+            timezone.get_current_timezone(),
+        )
 
     def make_booking(self, **kwargs):
         kwargs.setdefault("custom_values", {"companions": 1})
@@ -108,6 +116,9 @@ class BookingCompleteTests(TestCase):
 
     def test_cancel_more_than_24h_refunds_85_percent(self):
         appt = self.make_booking()
+        appt.status = Appointment.Status.CONFIRMED
+        appt.occupies_until = None
+        appt.save(update_fields=["status", "occupies_until"])
         result = cancel_appointment(appt, by_user=self.user)
         self.assertEqual(result["refund_rate"], Decimal("0.85"))
         self.assertEqual(result["refund_amount"], 50000 * Decimal("0.85"))

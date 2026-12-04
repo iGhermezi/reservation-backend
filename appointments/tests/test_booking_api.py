@@ -1,5 +1,6 @@
-from datetime import time
+from datetime import datetime, time, timedelta
 
+from django.utils import timezone
 from rest_framework.test import APITestCase
 
 from accounts.models import User
@@ -40,14 +41,20 @@ class BookingApiTests(APITestCase):
         )
         self.group.providers.add(self.provider)
         self.client.force_authenticate(user=self.user)
+        today = timezone.localdate()
+        days_until_saturday = (5 - today.weekday()) % 7 or 7
+        self.saturday = today + timedelta(days=days_until_saturday)
 
     def test_group_booking_outside_working_hours_fails(self):
+        start_at = timezone.make_aware(
+            datetime.combine(self.saturday, time(3, 0))
+        )
         response = self.client.post(
             "/api/v1/bookings/",
             {
                 "provider": self.provider.id,
                 "service": self.group.id,
-                "start_at": "2026-11-28T03:00:00+03:30",
+                "start_at": start_at.isoformat(),
             },
             format="json",
         )

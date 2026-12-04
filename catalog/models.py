@@ -1,5 +1,7 @@
 from django.conf import settings
+from django.core.validators import MinValueValidator
 from django.db import models
+from django.db.models import Q
 from core.models import BaseModel
 from django.core.exceptions import ValidationError
 
@@ -24,7 +26,9 @@ class Service(BaseModel):
 
     name = models.CharField(max_length=100)
     description = models.TextField(blank=True, default="")
-    price = models.DecimalField(max_digits=10, decimal_places=0)
+    price = models.DecimalField(
+        max_digits=10, decimal_places=0, validators=[MinValueValidator(0)]
+    )
     duration_type = models.CharField(
         max_length=20,
         choices=DurationType.choices,
@@ -35,7 +39,11 @@ class Service(BaseModel):
     max_minutes = models.PositiveIntegerField(null=True, blank=True)
     step_minutes = models.PositiveIntegerField(null=True, blank=True, default=15)
     deposit_amount = models.DecimalField(
-        max_digits=10, decimal_places=0, null=True, blank=True
+        max_digits=10,
+        decimal_places=0,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(0)],
     )
     capacity = models.PositiveIntegerField(default=1)
     is_active = models.BooleanField(default=True)
@@ -44,7 +52,8 @@ class Service(BaseModel):
         constraints = [
             models.UniqueConstraint(
                 fields=["business", "name"],
-                name="unique_service_name_per_business",
+                condition=Q(is_active=True),
+                name="unique_active_service_name_per_business",
             )
         ]
 
@@ -117,6 +126,25 @@ class WorkingHour(BaseModel):
             and self.start_time >= self.end_time
         ):
             raise ValidationError("start_time must be before end_time.")
+        if (
+            self.provider_id
+            and self.weekday is not None
+            and self.start_time is not None
+            and self.end_time is not None
+            and self.start_time < self.end_time
+        ):
+            overlapping_hours = type(self).objects.filter(
+                provider_id=self.provider_id,
+                weekday=self.weekday,
+                start_time__lt=self.end_time,
+                end_time__gt=self.start_time,
+            )
+            if self.pk:
+                overlapping_hours = overlapping_hours.exclude(pk=self.pk)
+            if overlapping_hours.exists():
+                raise ValidationError(
+                    {"start_time": "Working hours cannot overlap."}
+                )
 
     def __str__(self):
         return f"{self.provider.display_name} - {self.weekday}: {self.start_time} to {self.end_time}"
@@ -173,8 +201,20 @@ class CustomFieldDefinition(BaseModel):
     is_required = models.BooleanField(default=False)
     choices = models.JSONField(default=list, blank=True)
     unit_price = models.DecimalField(
-        max_digits=10, decimal_places=0, null=True, blank=True
+        max_digits=10,
+        decimal_places=0,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(0)],
     )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["service", "key"],
+                name="unique_custom_field_key_per_service",
+            )
+        ]
 
     def __str__(self):
         return f"{self.service.name} - {self.label}"
@@ -189,7 +229,9 @@ class ServiceAddon(BaseModel):
         related_name="addons",
     )
     name = models.CharField(max_length=100)
-    price = models.DecimalField(max_digits=10, decimal_places=0)
+    price = models.DecimalField(
+        max_digits=10, decimal_places=0, validators=[MinValueValidator(0)]
+    )
     is_active = models.BooleanField(default=True)
 
     def __str__(self):

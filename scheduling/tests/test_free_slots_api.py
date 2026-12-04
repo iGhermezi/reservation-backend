@@ -1,4 +1,4 @@
-from datetime import date, time
+from datetime import date, time, timedelta
 
 from django.utils import timezone
 from rest_framework.test import APITestCase
@@ -41,11 +41,15 @@ class FreeSlotsApiTests(APITestCase):
             step_minutes=30,
         )
         self.flexible.providers.add(self.provider)
+        today = timezone.localdate()
+        days_until_saturday = (5 - today.weekday()) % 7 or 7
+        self.saturday = today + timedelta(days=days_until_saturday)
 
     def test_free_slots_api_respects_duration_minutes(self):
         url = (
             f"/api/v1/free-slots/?provider={self.provider.id}"
-            f"&service={self.flexible.id}&date=2026-11-28&duration_minutes=60"
+            f"&service={self.flexible.id}&date={self.saturday.isoformat()}"
+            "&duration_minutes=60"
         )
         response = self.client.get(url)
         self.assertEqual(response.status_code, 200)

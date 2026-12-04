@@ -60,13 +60,21 @@ def cancel_appointment(appointment, by_user):
             raise CancelValidationError("نوبت شروع‌شده یا گذشته قابل لغو نیست")
 
         if not expired_hold:
-            rate = refund_rate_for(locked.start_at, now=now)
-            refund_amount = locked.deposit_amount * rate
+            if locked.status == Appointment.Status.CONFIRMED:
+                rate = refund_rate_for(locked.start_at, now=now)
+                refund_amount = locked.deposit_amount * rate
+                status_reason = (
+                    f"لغو توسط مشتری؛ استرداد {int(rate * 100)}٪ بیعانه"
+                )
+            else:
+                rate = Decimal("0")
+                refund_amount = Decimal("0")
+                status_reason = (
+                    "لغو توسط مشتری؛ بیعانه دریافت یا تایید نشده است"
+                )
 
             locked.status = Appointment.Status.CANCELLED
-            locked.status_reason = (
-                f"لغو توسط مشتری؛ استرداد {int(rate * 100)}٪ بیعانه"
-            )
+            locked.status_reason = status_reason
             locked.occupies_until = None
             locked.save(
                 update_fields=[
