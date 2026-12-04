@@ -41,3 +41,9 @@ class DatabaseLoginThrottle(ScopedRateThrottle):
 
             AuthLoginAttempt.objects.create(client_ip=client_ip)
         return True
+
+    def wait(self):
+        if not self.history:
+            return None
+        elapsed = (self.now - self.history[-1]).total_seconds()
+        return max(self.duration - elapsed, 0)
