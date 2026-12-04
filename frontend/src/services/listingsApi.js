@@ -1,5 +1,5 @@
 
-import { mockListings } from '../data/mockListings'
+import { mockListings } from '../data/mockLatestListings'
 import { mockPopularListings } from '../data/mockPopularListings'
 
 const useMock = import.meta.env.VITE_USE_MOCK !== 'false'

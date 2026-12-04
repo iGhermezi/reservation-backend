@@ -1,5 +1,6 @@
 <script setup>
-import AppHeader from '../components/layout/AppHeader.vue'
+import AppHeader from '../components/layout/header/AppHeader.vue'
+import SiteFooter from '../components/layout/footer/SiteFooter.vue'
 </script>
 
 <template>
@@ -9,6 +10,8 @@ import AppHeader from '../components/layout/AppHeader.vue'
     <main class="layout__main">
       <RouterView />
     </main>
+
+    <SiteFooter />
   </div>
 </template>
 

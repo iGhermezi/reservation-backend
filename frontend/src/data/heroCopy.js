@@ -1,7 +1,6 @@
 export const desktopCopy = {
-  lineOne: 'همه‌چیز که لازم داری.',
-  lineTwo: 'یک‌جا رزروش کن.',
-  subtitle: 'از اقامت و کالا تا خدمات روزمره — هر برنامه‌ای را عملی کن.'
+  lineOne: 'با تایما، هر رزروی ساده‌تره',
+  lineTwo: 'پیدا کن، انتخاب کن و نوبت بگیر'
 }
 
 export const mobileCopy = {
