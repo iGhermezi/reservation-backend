@@ -2,6 +2,7 @@ from rest_framework import status
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
+from rest_framework.exceptions import APIException
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
@@ -11,7 +12,8 @@ from accounts.serializers.auth import (
     SetPasswordSerializer, VerifyOtpSerializer,
 )
 from accounts.services.otp import OtpError, OtpRateLimitError, request_otp, verify_otp
-from accounts.throttles import DatabaseLoginThrottle
+from accounts.services.login_attempts import authenticate_with_failed_login_limit
+from django.conf import settings
 
 
 class RegisterView(APIView):
@@ -71,8 +73,25 @@ class VerifyOtpView(APIView):
 
 class LoginView(TokenObtainPairView):
     serializer_class = LoginSerializer
-    throttle_classes = [DatabaseLoginThrottle]
-    throttle_scope = "auth-login"
+    throttle_classes = []
+
+    def post(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        raw_client_ip = request.META.get("REMOTE_ADDR") or "unknown"
+        client_ip = str(raw_client_ip)[:255]
+        rate = settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]["auth-login"]
+        limit, duration = ScopedRateThrottle().parse_rate(rate)
+
+        try:
+            data = authenticate_with_failed_login_limit(
+                serializer,
+                client_ip,
+                limit,
+                duration,
+            )
+        except APIException as exc:
+            return self.handle_exception(exc)
+        return Response(data)
 
 
 class SetPasswordView(APIView):

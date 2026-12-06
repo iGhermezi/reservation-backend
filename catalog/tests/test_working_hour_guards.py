@@ -6,6 +6,7 @@ from django.db import close_old_connections
 from django.test import TestCase, TransactionTestCase
 from django.utils import timezone
 from rest_framework import serializers
+from rest_framework.test import APIClient
 
 from businesses.models import Business
 from catalog.models import Provider, TimeOff, WorkingHour
@@ -61,6 +62,48 @@ class WorkingHourGuardTests(CatalogGuardTestMixin, TestCase):
         )
 
         self.assertFalse(serializer.is_valid())
+
+    def test_moving_time_off_cannot_cover_a_second_appointment(self):
+        day = self.future_day()
+        time_off = TimeOff.objects.create(
+            provider=self.provider,
+            date=day,
+            start_time=time(10),
+            end_time=time(11),
+        )
+        self.make_appointment(day=day, start_time=time(10))
+        self.make_appointment(day=day, start_time=time(12))
+        serializer = TimeOffSerializer(
+            time_off,
+            data={
+                "date": day.isoformat(),
+                "start_time": "11:30",
+                "end_time": "12:30",
+            },
+            context={"provider": self.provider},
+        )
+
+        self.assertFalse(serializer.is_valid())
+
+    def test_working_hour_delete_with_overlapping_confirmed_appointment_is_rejected(self):
+        day = self.future_day()
+        working_hour = WorkingHour.objects.create(
+            provider=self.provider,
+            weekday=(day.weekday() + 2) % 7,
+            start_time=time(9),
+            end_time=time(12),
+        )
+        self.make_appointment(day=day)
+        client = APIClient()
+        client.force_authenticate(self.user)
+
+        response = client.delete(
+            f"/api/v1/businesses/{self.business.pk}/providers/"
+            f"{self.provider.pk}/working-hours/{working_hour.pk}/"
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertTrue(WorkingHour.objects.filter(pk=working_hour.pk).exists())
 
     def test_existing_time_off_overlap_remains_allowed_when_interval_expands(self):
         day = self.future_day()
@@ -138,3 +181,61 @@ class WorkingHourConcurrencyTests(TransactionTestCase):
             WorkingHour.objects.filter(provider=self.provider).count(),
             1,
         )
+
+    def test_simultaneous_working_hour_updates_cannot_create_overlap(self):
+        first = WorkingHour.objects.create(
+            provider=self.provider,
+            weekday=0,
+            start_time=time(9),
+            end_time=time(10),
+        )
+        second = WorkingHour.objects.create(
+            provider=self.provider,
+            weekday=1,
+            start_time=time(10),
+            end_time=time(11),
+        )
+        barrier = Barrier(2)
+        first_serializer = WorkingHourSerializer(
+            first,
+            data={
+                "weekday": 2,
+                "start_time": time(9),
+                "end_time": time(10, 30),
+            },
+            context={"provider": self.provider},
+        )
+        second_serializer = WorkingHourSerializer(
+            second,
+            data={
+                "weekday": 2,
+                "start_time": time(9, 30),
+                "end_time": time(11),
+            },
+            context={"provider": self.provider},
+        )
+        self.assertTrue(first_serializer.is_valid(), first_serializer.errors)
+        self.assertTrue(second_serializer.is_valid(), second_serializer.errors)
+
+        def update(serializer):
+            close_old_connections()
+            try:
+                barrier.wait(timeout=10)
+                try:
+                    serializer.save()
+                except serializers.ValidationError:
+                    return "overlap"
+                return "updated"
+            finally:
+                close_old_connections()
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            results = list(executor.map(update, [first_serializer, second_serializer]))
+
+        self.assertCountEqual(results, ["updated", "overlap"])
+        intervals = list(
+            WorkingHour.objects.filter(provider=self.provider, weekday=2)
+            .order_by("start_time")
+            .values_list("start_time", "end_time")
+        )
+        self.assertEqual(len(intervals), 1)

@@ -2,6 +2,7 @@ from copy import copy
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
+from django.http import Http404
 from django.utils import timezone
 from rest_framework import serializers
 
@@ -18,7 +19,7 @@ ACTIVE_APPOINTMENT_STATUSES = [
 ]
 
 
-def _active_service_appointments(service):
+def active_service_appointments(service):
     now = timezone.now()
     return Appointment.objects.filter(
         service=service,
@@ -34,7 +35,7 @@ def _validate_existing_appointments(instance, original, attrs):
     if original is None:
         return
 
-    appointments = list(_active_service_appointments(original))
+    appointments = list(active_service_appointments(original))
     if (
         "capacity" in attrs
         and attrs["capacity"] < original.capacity
@@ -85,7 +86,7 @@ def _validate_existing_appointments(instance, original, attrs):
 
 class ServiceSerializer(serializers.ModelSerializer):
     providers = serializers.PrimaryKeyRelatedField(
-        many=True, queryset=Provider.objects.filter(is_active=True), required=False
+        many=True, queryset=Provider.objects.all(), required=False
     )
 
     class Meta:
@@ -122,7 +123,7 @@ class ServiceSerializer(serializers.ModelSerializer):
         if business is not None:
             instance.business = business
         name = attrs.get("name", getattr(instance, "name", None))
-        if name and business is not None:
+        if self.instance is None and name and business is not None:
             exists = Service.objects.filter(
                 business=business, name=name, is_active=True
             ).exclude(pk=instance.pk or 0).exists()
@@ -140,7 +141,10 @@ class ServiceSerializer(serializers.ModelSerializer):
     def update(self, instance, validated_data):
         provider_values = validated_data.pop("providers", None)
         with transaction.atomic():
-            Service.objects.select_for_update().get(pk=instance.pk)
+            try:
+                Service.objects.select_for_update().get(pk=instance.pk)
+            except Service.DoesNotExist as exc:
+                raise Http404 from exc
             instance.refresh_from_db()
 
             provider_ids = set(instance.providers.values_list("id", flat=True))
@@ -168,7 +172,9 @@ class ServiceSerializer(serializers.ModelSerializer):
             candidate = copy(instance)
             for field, value in validated_data.items():
                 setattr(candidate, field, value)
-            if candidate.name and Service.objects.filter(
+            name_changed = candidate.name != instance.name
+            activating = not instance.is_active and candidate.is_active
+            if candidate.is_active and (name_changed or activating) and candidate.name and Service.objects.filter(
                 business_id=candidate.business_id,
                 name=candidate.name,
                 is_active=True,

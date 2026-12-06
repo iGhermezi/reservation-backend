@@ -8,6 +8,7 @@ from businesses.models import Business
 from businesses.permissions import BusinessPermission
 from catalog.models import Service
 from catalog.serializers.service import ServiceSerializer
+from catalog.serializers.service import active_service_appointments
 
 
 class ManageServicesPermission(BusinessPermission):
@@ -50,5 +51,11 @@ class ServiceViewSet(ModelViewSet):
             ) from exc
 
     def perform_destroy(self, instance):
-        instance.is_active = False
-        instance.save(update_fields=["is_active", "updated_at"])
+        with transaction.atomic():
+            service = Service.objects.select_for_update().get(pk=instance.pk)
+            if active_service_appointments(service).exists():
+                raise ValidationError(
+                    "خدمتی که نوبت فعال دارد قابل غیرفعال‌سازی نیست"
+                )
+            service.is_active = False
+            service.save(update_fields=["is_active", "updated_at"])

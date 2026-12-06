@@ -9,7 +9,7 @@ from appointments.services.custom_fields import (
     validate_custom_values,
 )
 from appointments.services.log import log_appointment
-from catalog.models import Provider
+from catalog.models import Provider, Service
 from scheduling.services.free_slots import get_free_slots
 from scheduling.services.duration import resolve_duration
 
@@ -45,16 +45,17 @@ def create_booking(
     if start_at < timezone.now():
         raise BookingValidationError("زمان گذشته قابل رزرو نیست")
 
-    duration = _resolve_duration(service, duration_minutes)
-    end_at = start_at + timedelta(minutes=duration)
-
-    try:
-        validated_values = validate_custom_values(service, custom_values)
-    except ValueError as e:
-        raise BookingValidationError(str(e))
-
     with transaction.atomic():
+        service = Service.objects.select_for_update().get(pk=service.pk)
         provider = Provider.objects.select_for_update().get(id=provider_id)
+
+        duration = _resolve_duration(service, duration_minutes)
+        end_at = start_at + timedelta(minutes=duration)
+
+        try:
+            validated_values = validate_custom_values(service, custom_values)
+        except ValueError as e:
+            raise BookingValidationError(str(e))
 
         if provider.business_id != service.business_id:
             raise BookingValidationError("ارائه‌دهنده متعلق به کسب‌وکار این خدمت نیست")

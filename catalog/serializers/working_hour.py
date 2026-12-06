@@ -1,5 +1,5 @@
 from copy import copy
-from datetime import datetime, time
+from datetime import datetime, time, timedelta
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
@@ -28,6 +28,31 @@ def _active_appointments(provider):
         status=Appointment.Status.HELD,
         occupies_until__lt=now,
     )
+
+
+def has_active_appointment_in_working_hour(working_hour, provider=None):
+    provider = provider or working_hour.provider
+    appointments = _active_appointments(provider)
+    for appointment in appointments:
+        local_start = timezone.localtime(appointment.start_at)
+        local_end = timezone.localtime(appointment.end_at)
+        current_date = local_start.date()
+        while current_date <= local_end.date():
+            weekday = (current_date.weekday() + 2) % 7
+            if weekday == working_hour.weekday:
+                interval_start = timezone.make_aware(
+                    datetime.combine(current_date, working_hour.start_time)
+                )
+                interval_end = timezone.make_aware(
+                    datetime.combine(current_date, working_hour.end_time)
+                )
+                if (
+                    appointment.start_at < interval_end
+                    and appointment.end_at > interval_start
+                ):
+                    return True
+            current_date += timedelta(days=1)
+    return False
 
 
 def _raise_model_validation(instance):

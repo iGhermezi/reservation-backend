@@ -1,18 +1,21 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, time, timedelta
-from threading import Barrier, Event
+from threading import Barrier
 
 from django.db import close_old_connections
+from django.http import Http404
 from django.test import TestCase, TransactionTestCase
 from django.utils import timezone
 from rest_framework import serializers
+from rest_framework.test import APIClient
 
 from accounts.models import User
 from appointments.models import Appointment
 from businesses.models import Business
-from catalog.models import Provider, Service
+from catalog.models import Provider, Service, WorkingHour
 from catalog.serializers.service import ServiceSerializer
 from catalog.tests.test_helpers import CatalogGuardTestMixin
+from appointments.services.create_booking import SlotTakenError, create_booking
 
 
 class ServiceGuardTests(CatalogGuardTestMixin, TestCase):
@@ -32,6 +35,8 @@ class ServiceGuardTests(CatalogGuardTestMixin, TestCase):
         self.assertIn("capacity", raised.exception.detail)
 
     def test_capacity_equal_to_maximum_provider_concurrency_is_allowed(self):
+        self.service.capacity = 3
+        self.service.save(update_fields=["capacity"])
         self.make_appointment()
         self.make_appointment()
         serializer = ServiceSerializer(
@@ -45,6 +50,16 @@ class ServiceGuardTests(CatalogGuardTestMixin, TestCase):
         serializer.save()
         self.service.refresh_from_db()
         self.assertEqual(self.service.capacity, 2)
+
+        serializer = ServiceSerializer(
+            self.service,
+            data={"capacity": 1},
+            partial=True,
+            context={"business": self.business},
+        )
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        with self.assertRaises(serializers.ValidationError):
+            serializer.save()
 
     def test_duration_cannot_become_incompatible_with_booked_appointment(self):
         self.make_appointment()
@@ -112,6 +127,47 @@ class ServiceGuardTests(CatalogGuardTestMixin, TestCase):
         serializer.save()
         self.assertFalse(self.service.providers.filter(pk=self.provider.pk).exists())
 
+    def test_service_cannot_be_deleted_with_active_appointments(self):
+        self.make_appointment()
+        client = APIClient()
+        client.force_authenticate(self.user)
+
+        response = client.delete(
+            f"/api/v1/businesses/{self.business.pk}/services/{self.service.pk}/"
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.service.refresh_from_db()
+        self.assertTrue(self.service.is_active)
+
+    def test_inactive_service_can_update_description_without_duplicate_name_error(self):
+        self.service.is_active = False
+        self.service.save(update_fields=["is_active"])
+        serializer = ServiceSerializer(
+            self.service,
+            data={"description": "Updated description"},
+            partial=True,
+            context={"business": self.business},
+        )
+
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        serializer.save()
+        self.service.refresh_from_db()
+        self.assertEqual(self.service.description, "Updated description")
+
+    def test_update_of_concurrently_deleted_service_raises_not_found(self):
+        serializer = ServiceSerializer(
+            self.service,
+            data={"description": "Updated description"},
+            partial=True,
+            context={"business": self.business},
+        )
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        self.service.delete()
+
+        with self.assertRaises(Http404):
+            serializer.save()
+
 
 class ServiceUpdateConcurrencyTests(TransactionTestCase):
     def setUp(self):
@@ -155,37 +211,29 @@ class ServiceUpdateConcurrencyTests(TransactionTestCase):
         )
 
     def test_concurrent_independent_updates_survive_and_validate_latest_state(self):
-        capacity_changed = Event()
         barrier = Barrier(2)
         stale_capacity = Service.objects.get(pk=self.service.pk)
-        stale_duration = Service.objects.get(pk=self.service.pk)
+        stale_price = Service.objects.get(pk=self.service.pk)
         capacity_serializer = ServiceSerializer(
             stale_capacity,
             data={"capacity": 1},
             partial=True,
             context={"business": self.business},
         )
-        duration_serializer = ServiceSerializer(
-            stale_duration,
-            data={
-                "duration_type": Service.DurationType.FLEXIBLE,
-                "duration_minutes": None,
-                "min_minutes": 30,
-                "max_minutes": 60,
-                "step_minutes": 15,
-            },
+        price_serializer = ServiceSerializer(
+            stale_price,
+            data={"price": 150000},
             partial=True,
             context={"business": self.business},
         )
         self.assertTrue(capacity_serializer.is_valid(), capacity_serializer.errors)
-        self.assertTrue(duration_serializer.is_valid(), duration_serializer.errors)
+        self.assertTrue(price_serializer.is_valid(), price_serializer.errors)
 
         def update_capacity():
             close_old_connections()
             try:
                 barrier.wait(timeout=10)
                 capacity_serializer.save()
-                capacity_changed.set()
             finally:
                 close_old_connections()
 
@@ -193,9 +241,7 @@ class ServiceUpdateConcurrencyTests(TransactionTestCase):
             close_old_connections()
             try:
                 barrier.wait(timeout=10)
-                if not capacity_changed.wait(timeout=10):
-                    raise TimeoutError("capacity update did not finish")
-                duration_serializer.save()
+                price_serializer.save()
             finally:
                 close_old_connections()
 
@@ -209,5 +255,94 @@ class ServiceUpdateConcurrencyTests(TransactionTestCase):
 
         self.service.refresh_from_db()
         self.assertEqual(self.service.capacity, 1)
-        self.assertEqual(self.service.duration_type, Service.DurationType.FLEXIBLE)
-        self.assertEqual(self.service.max_minutes, 60)
+        self.assertEqual(self.service.price, 150000)
+
+        duration_serializer = ServiceSerializer(
+            self.service,
+            data={
+                "duration_type": Service.DurationType.FLEXIBLE,
+                "duration_minutes": None,
+                "min_minutes": 30,
+                "max_minutes": 30,
+                "step_minutes": 15,
+            },
+            partial=True,
+            context={"business": self.business},
+        )
+        self.assertTrue(duration_serializer.is_valid(), duration_serializer.errors)
+        with self.assertRaises(serializers.ValidationError):
+            duration_serializer.save()
+
+
+class StaleBookingServiceTests(TransactionTestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            "+989120000010",
+            password="SecurePassword!123",
+            account_state=User.AccountState.VERIFIED,
+        )
+        self.business = Business.objects.create(
+            name="Stale booking business",
+            slug="stale-booking-service-test",
+            city="Tehran",
+        )
+        self.provider = Provider.objects.create(
+            business=self.business,
+            display_name="Stale booking provider",
+        )
+        self.service = Service.objects.create(
+            business=self.business,
+            name="Stale booking service",
+            price=100000,
+            duration_minutes=30,
+            step_minutes=30,
+            capacity=2,
+        )
+        self.service.providers.add(self.provider)
+
+    def test_stale_service_capacity_cannot_allow_second_booking(self):
+        stale_service = Service.objects.get(pk=self.service.pk)
+        self.service.capacity = 1
+        self.service.save(update_fields=["capacity"])
+
+        booking_day = timezone.localdate() + timedelta(days=7)
+        weekday = (booking_day.weekday() + 2) % 7
+        WorkingHour.objects.create(
+            provider=self.provider,
+            weekday=weekday,
+            start_time=time(9),
+            end_time=time(12),
+        )
+        start_at = timezone.make_aware(
+            datetime.combine(booking_day, time(10))
+        )
+        barrier = Barrier(2)
+
+        def book():
+            close_old_connections()
+            try:
+                barrier.wait(timeout=10)
+                try:
+                    create_booking(
+                        customer=self.user,
+                        provider_id=self.provider.pk,
+                        service=stale_service,
+                        start_at=start_at,
+                    )
+                except SlotTakenError:
+                    return "taken"
+                return "created"
+            finally:
+                close_old_connections()
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            results = list(executor.map(lambda _: book(), range(2)))
+
+        self.assertCountEqual(results, ["created", "taken"])
+        self.assertEqual(
+            Appointment.objects.filter(
+                service=self.service,
+                status=Appointment.Status.HELD,
+            ).count(),
+            1,
+        )

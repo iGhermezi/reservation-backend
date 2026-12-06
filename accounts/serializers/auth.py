@@ -7,8 +7,8 @@ from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from accounts.models import User
+from accounts.services.login_attempts import authenticate_with_failed_login_limit
 from accounts.services.phone import normalize_phone
-from accounts.services.login_attempts import record_failed_login
 
 
 class RegisterSerializer(serializers.ModelSerializer):
@@ -83,13 +83,11 @@ class LoginSerializer(TokenObtainPairSerializer):
             },
         )
         if user is None:
-            self._record_failed_login()
             raise AuthenticationFailed(
                 self.error_messages["no_active_account"],
                 code="no_active_account",
             )
         if user.account_state != User.AccountState.VERIFIED:
-            self._record_failed_login()
             raise AuthenticationFailed(
                 self.error_messages["no_active_account"],
                 code="no_active_account",
@@ -97,15 +95,3 @@ class LoginSerializer(TokenObtainPairSerializer):
 
         refresh = RefreshToken.for_user(user)
         return {"refresh": str(refresh), "access": str(refresh.access_token)}
-
-    def _record_failed_login(self):
-        request = self.context.get("request")
-        client_ip = getattr(request, "_login_throttle_client_ip", None)
-        limit = getattr(request, "_login_throttle_limit", None)
-        duration = getattr(request, "_login_throttle_duration", None)
-        if client_ip is not None and limit is not None and duration is not None:
-            record_failed_login(
-                client_ip,
-                limit,
-                duration,
-            )

@@ -1,10 +1,16 @@
+from django.db import transaction
 from django.shortcuts import get_object_or_404
+from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.viewsets import ModelViewSet
 
 from businesses.permissions import BusinessPermission
 from catalog.models import Provider, TimeOff, WorkingHour
-from catalog.serializers.working_hour import TimeOffSerializer, WorkingHourSerializer
+from catalog.serializers.working_hour import (
+    TimeOffSerializer,
+    WorkingHourSerializer,
+    has_active_appointment_in_working_hour,
+)
 
 
 class ManageSchedulePermission(BusinessPermission):
@@ -35,6 +41,17 @@ class WorkingHourViewSet(ModelViewSet):
 
     def perform_create(self, serializer):
         serializer.save(provider=self.get_provider())
+
+    def perform_destroy(self, instance):
+        with transaction.atomic():
+            provider = Provider.objects.select_for_update().get(
+                pk=instance.provider_id
+            )
+            if has_active_appointment_in_working_hour(instance, provider):
+                raise ValidationError(
+                    "برای این ساعت کاری نوبت فعال ثبت شده است"
+                )
+            instance.delete()
 
 
 class TimeOffViewSet(ModelViewSet):

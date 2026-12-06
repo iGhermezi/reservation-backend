@@ -62,21 +62,21 @@ class ProviderViewSet(ModelViewSet):
             locked.save(update_fields=["is_active", "updated_at"])
 
     def perform_update(self, serializer):
-        if serializer.validated_data.get("is_active") is False:
-            with transaction.atomic():
-                locked = Provider.objects.select_for_update().get(
-                    pk=serializer.instance.pk
-                )
+        with transaction.atomic():
+            locked = Provider.objects.select_for_update().get(
+                pk=serializer.instance.pk
+            )
+            locked.refresh_from_db()
+            serializer.instance = locked
+            if serializer.validated_data.get("is_active") is False:
                 if self._active_appointments(locked).exists():
                     raise ValidationError(
                         "ارائه‌دهنده دارای نوبت فعال است و فعلاً قابل غیرفعال‌سازی نیست"
                     )
                 serializer.save()
                 locked.services.clear()
-                locked.is_active = False
-                locked.save(update_fields=["is_active", "updated_at"])
-            return
-        serializer.save()
+            else:
+                serializer.save()
 
     def perform_destroy(self, instance):
         self._deactivate(instance)
