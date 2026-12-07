@@ -1,6 +1,7 @@
 from datetime import timedelta
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from appointments.models import Appointment, AppointmentLog
@@ -10,6 +11,7 @@ from appointments.services.custom_fields import (
 )
 from appointments.services.log import log_appointment
 from catalog.models import Provider, Service
+from businesses.models import Business
 from scheduling.services.free_slots import get_free_slots
 from scheduling.services.duration import resolve_duration
 
@@ -48,6 +50,7 @@ def create_booking(
     with transaction.atomic():
         service = Service.objects.select_for_update().get(pk=service.pk)
         provider = Provider.objects.select_for_update().get(id=provider_id)
+        business = Business.objects.select_for_update().get(pk=service.business_id)
 
         duration = _resolve_duration(service, duration_minutes)
         end_at = start_at + timedelta(minutes=duration)
@@ -65,7 +68,7 @@ def create_booking(
             raise BookingValidationError("ارائه‌دهنده غیرفعال است")
         if not service.is_active:
             raise BookingValidationError("خدمت غیرفعال است")
-        if not service.business.is_active:
+        if not business.is_active:
             raise BookingValidationError("کسب‌وکار غیرفعال است")
 
         _expire_old_holds(provider)
@@ -111,5 +114,7 @@ def _expire_old_holds(provider):
     Appointment.objects.filter(
         provider=provider,
         status=Appointment.Status.HELD,
-        occupies_until__lt=now,
+    ).filter(
+        Q(occupies_until__isnull=True)
+        | Q(occupies_until__lt=now)
     ).update(status=Appointment.Status.EXPIRED)

@@ -3,32 +3,20 @@ from copy import copy
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.http import Http404
-from django.utils import timezone
 from rest_framework import serializers
 
 from appointments.models import Appointment
+from appointments.services.active_appointments import active_appointments
 from catalog.models import Provider, Service
 from scheduling.services.duration import resolve_duration
 
 
-ACTIVE_APPOINTMENT_STATUSES = [
-    Appointment.Status.HELD,
-    Appointment.Status.PENDING_REVIEW,
-    Appointment.Status.AWAITING_REUPLOAD,
-    Appointment.Status.CONFIRMED,
-]
-
-
 def active_service_appointments(service):
-    now = timezone.now()
-    return Appointment.objects.filter(
-        service=service,
-        status__in=ACTIVE_APPOINTMENT_STATUSES,
-        end_at__gt=now,
-    ).exclude(
-        status=Appointment.Status.HELD,
-        occupies_until__lt=now,
-    )
+    return active_appointments(service=service)
+
+
+def can_deactivate(service):
+    return not active_service_appointments(service).exists()
 
 
 def _validate_existing_appointments(instance, original, attrs):
@@ -174,6 +162,15 @@ class ServiceSerializer(serializers.ModelSerializer):
                 setattr(candidate, field, value)
             name_changed = candidate.name != instance.name
             activating = not instance.is_active and candidate.is_active
+            deactivating = (
+                "is_active" in validated_data
+                and instance.is_active
+                and candidate.is_active is False
+            )
+            if deactivating and active_service_appointments(instance).exists():
+                raise serializers.ValidationError(
+                    {"is_active": "خدمتی که نوبت فعال دارد قابل غیرفعال‌سازی نیست"}
+                )
             if candidate.is_active and (name_changed or activating) and candidate.name and Service.objects.filter(
                 business_id=candidate.business_id,
                 name=candidate.name,

@@ -7,7 +7,10 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from appointments.models import Appointment
-from appointments.services.cancel_booking import cancel_appointment
+from appointments.services.cancel_booking import (
+    CancelValidationError,
+    cancel_appointment,
+)
 from appointments.services.create_booking import (
     BookingValidationError,
     create_booking,
@@ -16,7 +19,10 @@ from appointments.services.custom_fields import (
     calculate_final_price,
     validate_custom_values,
 )
-from appointments.services.reschedule_booking import reschedule_appointment
+from appointments.services.reschedule_booking import (
+    RescheduleValidationError,
+    reschedule_appointment,
+)
 from businesses.models import Business
 from catalog.models import CustomFieldDefinition, Provider, Service, ServiceAddon, WorkingHour
 
@@ -122,26 +128,37 @@ class BookingCompleteTests(TestCase):
         appt.save(update_fields=["status", "occupies_until"])
         result = cancel_appointment(appt, by_user=self.user)
         self.assertEqual(result["refund_rate"], Decimal("0.85"))
-        self.assertEqual(result["refund_amount"], 50000 * Decimal("0.85"))
+
+    def test_cancel_persists_rounded_non_round_refund(self):
+        self.saturday += timedelta(days=7)
+        appt = self.make_booking()
+        appt.status = Appointment.Status.CONFIRMED
+        appt.deposit_amount = Decimal("12345")
+        appt.occupies_until = None
+        appt.save(update_fields=["status", "deposit_amount", "occupies_until"])
+
+        cancel_appointment(appt, by_user=self.user)
+
         appt.refresh_from_db()
-        self.assertEqual(appt.status, Appointment.Status.CANCELLED)
+        self.assertEqual(appt.refund_amount, 10493)
+        self.assertEqual(appt.refund_rate, Decimal("0.85"))
 
     def test_cancel_twice_fails(self):
         appt = self.make_booking()
         cancel_appointment(appt, by_user=self.user)
-        with self.assertRaises(Exception):
+        with self.assertRaises(CancelValidationError):
             cancel_appointment(appt, by_user=self.user)
 
     def test_cancel_by_other_user_fails(self):
         appt = self.make_booking()
-        with self.assertRaises(Exception):
+        with self.assertRaises(CancelValidationError):
             cancel_appointment(appt, by_user=self.other_user)
 
     def test_cancel_expired_hold_fails_and_marks_expired(self):
         appt = self.make_booking()
         appt.occupies_until = timezone.now() - timedelta(minutes=1)
         appt.save(update_fields=["occupies_until"])
-        with self.assertRaises(Exception):
+        with self.assertRaises(CancelValidationError):
             cancel_appointment(appt, by_user=self.user)
         appt.refresh_from_db()
         self.assertEqual(appt.status, Appointment.Status.EXPIRED)
@@ -161,7 +178,7 @@ class BookingCompleteTests(TestCase):
             appt, by_user=self.user,
             new_start_at=self.saturday + timedelta(hours=1),
         )
-        with self.assertRaises(Exception):
+        with self.assertRaises(RescheduleValidationError):
             reschedule_appointment(
                 appt, by_user=self.user,
                 new_start_at=self.saturday + timedelta(hours=2),
@@ -170,7 +187,7 @@ class BookingCompleteTests(TestCase):
     def test_reschedule_too_close_to_new_start_fails(self):
         appt = self.make_booking()
         soon = timezone.now() + timedelta(hours=3)
-        with self.assertRaises(Exception):
+        with self.assertRaises(RescheduleValidationError):
             reschedule_appointment(appt, by_user=self.user, new_start_at=soon)
 
     # --- لاگ و تایم‌لاین ---

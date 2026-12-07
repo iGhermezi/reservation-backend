@@ -1,5 +1,6 @@
 from django.utils import timezone
-from django.db import transaction
+from django.db import IntegrityError, transaction
+from rest_framework.exceptions import ValidationError
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.viewsets import ModelViewSet
@@ -47,15 +48,18 @@ class BusinessViewSet(ModelViewSet):
         ).distinct()
 
     def perform_create(self, serializer):
-        with transaction.atomic():
-            business = serializer.save()
-            Membership.objects.create(
-                user=self.request.user,
-                business=business,
-                role=Membership.Role.OWNER,
-                permissions=list(PERMISSIONS),
-                created_by=self.request.user,
-            )
+        try:
+            with transaction.atomic():
+                business = serializer.save()
+                Membership.objects.create(
+                    user=self.request.user,
+                    business=business,
+                    role=Membership.Role.OWNER,
+                    permissions=list(PERMISSIONS),
+                    created_by=self.request.user,
+                )
+        except IntegrityError as exc:
+            raise ValidationError({"slug": "این نامک قبلا استفاده شده است"}) from exc
 
     def perform_update(self, serializer):
         was_active = serializer.instance.is_active

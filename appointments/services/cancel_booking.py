@@ -1,4 +1,4 @@
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 
 from django.db import transaction
 from django.utils import timezone
@@ -62,7 +62,11 @@ def cancel_appointment(appointment, by_user):
         if not expired_hold:
             if locked.status == Appointment.Status.CONFIRMED:
                 rate = refund_rate_for(locked.start_at, now=now)
-                refund_amount = locked.deposit_amount * rate
+                refund_amount = int(
+                    (locked.deposit_amount * rate).quantize(
+                        Decimal("1"), rounding=ROUND_HALF_UP
+                    )
+                )
                 status_reason = (
                     f"لغو توسط مشتری؛ استرداد {int(rate * 100)}٪ بیعانه"
                 )
@@ -76,9 +80,12 @@ def cancel_appointment(appointment, by_user):
             locked.status = Appointment.Status.CANCELLED
             locked.status_reason = status_reason
             locked.occupies_until = None
+            locked.refund_amount = refund_amount
+            locked.refund_rate = rate
             locked.save(
                 update_fields=[
-                    "status", "status_reason", "occupies_until", "updated_at",
+                    "status", "status_reason", "occupies_until",
+                    "refund_amount", "refund_rate", "updated_at",
                 ]
             )
             log_appointment(

@@ -3,6 +3,7 @@ from rest_framework import serializers
 
 from appointments.services.create_booking import SlotTakenError
 from catalog.models import Provider, Service
+from core.validators import validate_not_past, validate_within_31_days
 
 
 class CreateBookingSerializer(serializers.Serializer):
@@ -20,8 +21,9 @@ class CreateBookingSerializer(serializers.Serializer):
     )
 
     def validate_start_at(self, value):
-        if value < timezone.now():
-            raise serializers.ValidationError("زمان گذشته قابل رزرو نیست")
+        local_date = timezone.localtime(value).date()
+        validate_not_past(local_date)
+        validate_within_31_days(local_date)
         return value
 
     def validate(self, data):

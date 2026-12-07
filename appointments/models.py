@@ -20,7 +20,7 @@ class Appointment(BaseModel):
         "businesses.Business", on_delete=models.PROTECT, related_name="appointments"
     )
     customer = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="appointments"
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="appointments"
     )
     provider = models.ForeignKey(
         "catalog.Provider", on_delete=models.PROTECT, related_name="appointments"
@@ -41,6 +41,10 @@ class Appointment(BaseModel):
     receipt_reject_count = models.PositiveSmallIntegerField(default=0)
     reschedule_count = models.PositiveSmallIntegerField(default=0)
     status_reason = models.CharField(max_length=200, blank=True, default="")
+    refund_amount = models.PositiveBigIntegerField(null=True, blank=True)
+    refund_rate = models.DecimalField(
+        max_digits=5, decimal_places=2, null=True, blank=True
+    )
     created_via = models.CharField(max_length=20, default="customer")
     created_by_membership = models.ForeignKey(
         "businesses.Membership",
@@ -54,6 +58,13 @@ class Appointment(BaseModel):
     phone_snapshot = models.CharField(max_length=15, blank=True, default="")
 
     class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=~models.Q(status="held")
+                | models.Q(occupies_until__isnull=False),
+                name="held_appointment_has_expiry",
+            )
+        ]
         indexes = [
             models.Index(
                 fields=["provider", "start_at"],
@@ -73,6 +84,7 @@ class AppointmentLog(BaseModel):
         CREATED = "created", "ساخته شد"
         CANCELLED = "cancelled", "لغو شد"
         RESCHEDULED = "rescheduled", "تغییر زمان"
+        EXPIRED = "expired", "منقضی شد"
 
     appointment = models.ForeignKey(
         Appointment, on_delete=models.CASCADE, related_name="logs"

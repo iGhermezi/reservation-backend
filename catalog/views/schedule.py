@@ -1,4 +1,5 @@
 from django.db import transaction
+from django.http import Http404
 from django.shortcuts import get_object_or_404
 from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
@@ -44,9 +45,12 @@ class WorkingHourViewSet(ModelViewSet):
 
     def perform_destroy(self, instance):
         with transaction.atomic():
-            provider = Provider.objects.select_for_update().get(
-                pk=instance.provider_id
-            )
+            try:
+                provider = Provider.objects.select_for_update().get(
+                    pk=instance.provider_id
+                )
+            except Provider.DoesNotExist as exc:
+                raise Http404 from exc
             if has_active_appointment_in_working_hour(instance, provider):
                 raise ValidationError(
                     "برای این ساعت کاری نوبت فعال ثبت شده است"

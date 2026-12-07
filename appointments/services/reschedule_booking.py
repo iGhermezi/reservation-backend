@@ -6,7 +6,8 @@ from django.utils import timezone
 from appointments.models import Appointment, AppointmentLog
 from appointments.services.create_booking import SlotTakenError
 from appointments.services.log import log_appointment
-from catalog.models import Provider
+from catalog.models import Provider, Service
+from businesses.models import Business
 from scheduling.services.free_slots import get_free_slots
 
 
@@ -72,11 +73,13 @@ def reschedule_appointment(appointment, by_user, new_start_at):
             provider = Provider.objects.select_for_update().get(
                 id=locked.provider_id
             )
-            service = locked.service
+            business = Business.objects.select_for_update().get(
+                pk=locked.business_id
+            )
+            service = Service.objects.select_for_update().get(pk=locked.service_id)
             if (
                 provider.business_id != service.business_id
-                or not provider.business.is_active
-                or not service.business.is_active
+                or not business.is_active
                 or not provider.is_active
                 or not service.is_active
                 or not service.providers.filter(pk=provider.pk).exists()

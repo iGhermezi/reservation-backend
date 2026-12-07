@@ -2,7 +2,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import time
 from threading import Barrier
 
-from django.db import close_old_connections
+from django.db import close_old_connections, IntegrityError, transaction
 from django.test import TestCase, TransactionTestCase
 from django.utils import timezone
 from rest_framework import serializers
@@ -18,6 +18,21 @@ from catalog.tests.test_helpers import CatalogGuardTestMixin
 
 
 class WorkingHourGuardTests(CatalogGuardTestMixin, TestCase):
+    def test_database_rejects_orm_overlap(self):
+        WorkingHour.objects.create(
+            provider=self.provider,
+            weekday=0,
+            start_time=time(9),
+            end_time=time(11),
+        )
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                WorkingHour.objects.create(
+                    provider=self.provider,
+                    weekday=0,
+                    start_time=time(10),
+                    end_time=time(12),
+                )
     def test_working_hour_edit_cannot_leave_confirmed_appointment_outside_hours(self):
         day = self.future_day()
         weekday = (day.weekday() + 2) % 7

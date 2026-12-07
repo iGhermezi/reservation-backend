@@ -75,6 +75,7 @@ class SetPasswordSerializer(serializers.Serializer):
 
 class LoginSerializer(TokenObtainPairSerializer):
     def validate(self, attrs):
+        attrs[self.username_field] = normalize_phone(attrs[self.username_field])
         user = authenticate(
             request=self.context.get("request"),
             **{

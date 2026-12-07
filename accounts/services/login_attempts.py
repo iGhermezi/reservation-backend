@@ -20,12 +20,12 @@ def authenticate_with_failed_login_limit(
     serializer, client_ip, limit, duration
 ):
     client_ip = str(client_ip)[:255]
-    now = timezone.now()
-    cutoff = now - timedelta(seconds=duration)
     authentication_error = None
 
     with transaction.atomic():
         _lock_client_ip(client_ip)
+        now = timezone.now()
+        cutoff = now - timedelta(seconds=duration)
         AuthLoginAttempt.objects.filter(
             client_ip=client_ip,
             created_at__lt=cutoff,

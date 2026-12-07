@@ -4,6 +4,7 @@ from django.utils import timezone
 
 from .overlap import overlaps, subtract_interval
 from .duration import resolve_duration
+from appointments.services.active_appointments import active_appointments
 
 
 def get_free_slots(provider, service, date, duration_minutes=None, exclude_appointment_id=None):
@@ -32,6 +33,7 @@ def get_free_slots(provider, service, date, duration_minutes=None, exclude_appoi
                 candidate_end = current + timedelta(minutes=duration)
                 count = 0
                 blocked_by_other_service = False
+                same_service = []
                 for appt in active:
                     appt_start = timezone.localtime(appt.start_at)
                     appt_end = timezone.localtime(appt.end_at)
@@ -39,7 +41,17 @@ def get_free_slots(provider, service, date, duration_minutes=None, exclude_appoi
                         if appt.service_id != service.id:
                             blocked_by_other_service = True
                             break
-                        count += 1
+                        same_service.append((appt_start, appt_end))
+                if same_service:
+                    events = []
+                    for appt_start, appt_end in same_service:
+                        if appt_end > current and appt_start < candidate_end:
+                            events.append((max(appt_start, current), 1))
+                            events.append((min(appt_end, candidate_end), -1))
+                    concurrent = 0
+                    for _, change in sorted(events, key=lambda event: (event[0], event[1])):
+                        concurrent += change
+                        count = max(count, concurrent)
                 if not blocked_by_other_service and count < service.capacity:
                     slots.append(current.time())
             current += timedelta(minutes=step)
@@ -83,13 +95,6 @@ def _merge_intervals(intervals):
 
 def _active_appointments(provider, date, now, exclude_appointment_id=None):
     """نوبت‌های فعالِ هم‌پوشان با روز موردنظر، بدون هولدهای منقضی."""
-    active_statuses = [
-        "held",
-        "pending_review",
-        "awaiting_reupload",
-        "confirmed",
-    ]
-
     day_start = timezone.make_aware(
         datetime.combine(date, time.min)
     )
@@ -97,13 +102,9 @@ def _active_appointments(provider, date, now, exclude_appointment_id=None):
         datetime.combine(date + timedelta(days=1), time.min)
     )
 
-    queryset = provider.appointments.filter(
+    queryset = active_appointments(provider=provider, now=now).filter(
         start_at__lt=day_end,
         end_at__gt=day_start,
-        status__in=active_statuses,
-    ).exclude(
-        status="held",
-        occupies_until__lt=now,
     )
 
     if exclude_appointment_id is not None:

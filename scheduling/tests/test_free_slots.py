@@ -41,7 +41,11 @@ class FreeSlotsTests(TestCase):
             start_time=time(9, 0),
             end_time=time(12, 0),
         )
-        self.day = date(2026, 11, 28)  # شنبه
+        today = timezone.localdate()
+        days_until_saturday = (5 - today.weekday()) % 7
+        if days_until_saturday == 0:
+            days_until_saturday = 7
+        self.day = today + timedelta(days=days_until_saturday)
 
     def test_free_slots_without_appointments(self):
         slots = get_free_slots(self.provider, self.service, self.day)
@@ -56,8 +60,8 @@ class FreeSlotsTests(TestCase):
             customer=self.user,
             provider=self.provider,
             service=self.service,
-            start_at=timezone.make_aware(datetime(2026, 11, 28, 10, 0)),
-            end_at=timezone.make_aware(datetime(2026, 11, 28, 10, 30)),
+            start_at=timezone.make_aware(datetime.combine(self.day, time(10, 0))),
+            end_at=timezone.make_aware(datetime.combine(self.day, time(10, 30))),
             duration_minutes=30,
             price_final=100000,
             deposit_amount=0,
@@ -109,8 +113,8 @@ class FreeSlotsTests(TestCase):
             customer=self.user,
             provider=self.provider,
             service=self.service,
-            start_at=timezone.make_aware(datetime(2026, 11, 28, 10, 0)),
-            end_at=timezone.make_aware(datetime(2026, 11, 28, 10, 30)),
+            start_at=timezone.make_aware(datetime.combine(self.day, time(10, 0))),
+            end_at=timezone.make_aware(datetime.combine(self.day, time(10, 30))),
             duration_minutes=30,
             price_final=100000,
             deposit_amount=0,
@@ -128,8 +132,8 @@ class FreeSlotsTests(TestCase):
             customer=self.user,
             provider=self.provider,
             service=self.service,
-            start_at=timezone.make_aware(datetime(2026, 11, 28, 10, 0)),
-            end_at=timezone.make_aware(datetime(2026, 11, 28, 10, 30)),
+            start_at=timezone.make_aware(datetime.combine(self.day, time(10, 0))),
+            end_at=timezone.make_aware(datetime.combine(self.day, time(10, 30))),
             duration_minutes=30,
             price_final=100000,
             deposit_amount=0,
@@ -173,8 +177,8 @@ class FreeSlotsTests(TestCase):
             customer=self.user,
             provider=self.provider,
             service=group,
-            start_at=timezone.make_aware(datetime(2026, 11, 28, 10, 0)),
-            end_at=timezone.make_aware(datetime(2026, 11, 28, 10, 30)),
+            start_at=timezone.make_aware(datetime.combine(self.day, time(10, 0))),
+            end_at=timezone.make_aware(datetime.combine(self.day, time(10, 30))),
             duration_minutes=30,
             price_final=100000,
             deposit_amount=0,
@@ -201,10 +205,10 @@ class FreeSlotsTests(TestCase):
             provider=self.provider,
             service=self.service,
             start_at=timezone.make_aware(
-                datetime(2026, 11, 27, 23, 45)
+                datetime.combine(self.day - timedelta(days=1), time(23, 45))
             ),
             end_at=timezone.make_aware(
-                datetime(2026, 11, 28, 0, 30)
+                datetime.combine(self.day, time(0, 30))
             ),
             duration_minutes=30,
             price_final=100000,

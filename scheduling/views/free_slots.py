@@ -21,6 +21,7 @@ class FreeSlotsView(APIView):
         if (
             not provider.business.is_active
             or not service.business.is_active
+            or provider.business_id != service.business_id
             or not provider.is_active
             or not service.is_active
             or not service.providers.filter(pk=provider.pk).exists()

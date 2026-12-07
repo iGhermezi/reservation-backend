@@ -2,6 +2,8 @@ from django.conf import settings
 from django.core.validators import MinValueValidator
 from django.db import models
 from django.db.models import Q
+from django.contrib.postgres.constraints import ExclusionConstraint
+from django.contrib.postgres.fields import RangeOperators
 from core.models import BaseModel
 from django.core.exceptions import ValidationError
 
@@ -27,7 +29,7 @@ class Service(BaseModel):
     name = models.CharField(max_length=100)
     description = models.TextField(blank=True, default="")
     price = models.DecimalField(
-        max_digits=10, decimal_places=0, validators=[MinValueValidator(0)]
+        max_digits=10, decimal_places=0, validators=[MinValueValidator(1)]
     )
     duration_type = models.CharField(
         max_length=20,
@@ -59,6 +61,8 @@ class Service(BaseModel):
 
     def clean(self):
         super().clean()
+        if self.capacity < 1:
+            raise ValidationError("capacity must be at least 1.")
         if self.duration_type == self.DurationType.FLEXIBLE and self.capacity > 1:
             raise ValidationError(
                 "Flexible duration is only allowed with capacity 1."
@@ -115,6 +119,18 @@ class WorkingHour(BaseModel):
     weekday = models.PositiveSmallIntegerField()
     start_time = models.TimeField()
     end_time = models.TimeField()
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(weekday__gte=0) & Q(weekday__lte=6),
+                name="working_hour_weekday_0_6",
+            ),
+            models.CheckConstraint(
+                condition=Q(start_time__lt=models.F("end_time")),
+                name="working_hour_start_before_end",
+            ),
+        ]
 
     def clean(self):
         super().clean()

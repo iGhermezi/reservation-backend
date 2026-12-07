@@ -6,28 +6,12 @@ from django.db import transaction
 from django.utils import timezone
 from rest_framework import serializers
 
-from appointments.models import Appointment
+from appointments.services.active_appointments import active_appointments
 from catalog.models import Provider, TimeOff, WorkingHour
 
 
-ACTIVE_APPOINTMENT_STATUSES = [
-    Appointment.Status.HELD,
-    Appointment.Status.PENDING_REVIEW,
-    Appointment.Status.AWAITING_REUPLOAD,
-    Appointment.Status.CONFIRMED,
-]
-
-
 def _active_appointments(provider):
-    now = timezone.now()
-    return Appointment.objects.filter(
-        provider=provider,
-        status__in=ACTIVE_APPOINTMENT_STATUSES,
-        end_at__gt=now,
-    ).exclude(
-        status=Appointment.Status.HELD,
-        occupies_until__lt=now,
-    )
+    return active_appointments(provider=provider)
 
 
 def has_active_appointment_in_working_hour(working_hour, provider=None):
@@ -174,8 +158,19 @@ def _save_schedule_instance(serializer, model, validated_data):
 
     with transaction.atomic():
         provider = Provider.objects.select_for_update().get(pk=provider.pk)
+        if serializer.instance is not None:
+            try:
+                instance = model.objects.select_for_update().get(pk=instance.pk)
+            except model.DoesNotExist as exc:
+                raise serializers.ValidationError("ردیف پیدا نشد") from exc
+            instance.refresh_from_db()
+            for field, value in validated_data.items():
+                setattr(instance, field, value)
         _validate_schedule_instance(instance, provider)
-        instance.save()
+        if serializer.instance is not None:
+            instance.save(update_fields=[*validated_data, "updated_at"])
+        else:
+            instance.save()
     return instance
 
 

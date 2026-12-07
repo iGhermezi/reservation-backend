@@ -56,6 +56,20 @@ class CustomFieldDefinitionViewSet(ModelViewSet):
                 {"key": "فیلدی با این کلید در این خدمت وجود دارد"}
             ) from exc
 
+    def perform_destroy(self, instance):
+        from appointments.models import Appointment
+        with transaction.atomic():
+            definition = CustomFieldDefinition.objects.select_for_update().get(
+                pk=instance.pk
+            )
+            if Appointment.objects.filter(
+                custom_values__has_key=definition.key
+            ).exists():
+                raise ValidationError(
+                    "این فیلد در نوبت‌های قبلی استفاده شده و قابل حذف نیست"
+                )
+            definition.delete()
+
 
 class ServiceAddonViewSet(ModelViewSet):
     serializer_class = ServiceAddonSerializer

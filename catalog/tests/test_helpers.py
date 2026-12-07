@@ -68,4 +68,9 @@ class CatalogGuardTestMixin:
             price_final=100000,
             deposit_amount=0,
             status=status,
+            occupies_until=(
+                timezone.now() + timedelta(minutes=10)
+                if status == Appointment.Status.HELD
+                else None
+            ),
         )

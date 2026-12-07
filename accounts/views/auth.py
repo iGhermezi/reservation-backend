@@ -13,29 +13,43 @@ from accounts.serializers.auth import (
 )
 from accounts.services.otp import OtpError, OtpRateLimitError, request_otp, verify_otp
 from accounts.services.login_attempts import authenticate_with_failed_login_limit
+from accounts.services.request_attempts import check_and_record_request_attempt
 from django.conf import settings
+from django.db import IntegrityError
 
 
 class RegisterView(APIView):
     authentication_classes = []
     permission_classes = [AllowAny]
-    throttle_classes = [ScopedRateThrottle]
-    throttle_scope = "auth-register"
+    throttle_classes = []
 
     def post(self, request):
+        ip = str(request.META.get("REMOTE_ADDR") or "unknown")
+        check_and_record_request_attempt(
+            "auth-register", ip, 20, 3600
+        )
         serializer = RegisterSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        serializer.save()
+        try:
+            serializer.save()
+        except IntegrityError as exc:
+            return Response(
+                {"detail": "شماره تلفن قبلا ثبت شده است"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         return Response({"detail": "حساب ساخته شد"}, status=status.HTTP_201_CREATED)
 
 
 class RequestOtpView(APIView):
     authentication_classes = []
     permission_classes = [AllowAny]
-    throttle_classes = [ScopedRateThrottle]
-    throttle_scope = "auth-request-otp"
+    throttle_classes = []
 
     def post(self, request):
+        ip = str(request.META.get("REMOTE_ADDR") or "unknown")
+        check_and_record_request_attempt(
+            "auth-request-otp", ip, 20, 3600
+        )
         serializer = RequestOtpSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         ip = request.META.get("REMOTE_ADDR")
@@ -54,10 +68,13 @@ class RequestOtpView(APIView):
 class VerifyOtpView(APIView):
     authentication_classes = []
     permission_classes = [AllowAny]
-    throttle_classes = [ScopedRateThrottle]
-    throttle_scope = "auth-verify"
+    throttle_classes = []
 
     def post(self, request):
+        ip = str(request.META.get("REMOTE_ADDR") or "unknown")
+        check_and_record_request_attempt(
+            "auth-verify", ip, 10, 3600
+        )
         serializer = VerifyOtpSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:

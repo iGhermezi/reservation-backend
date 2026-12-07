@@ -1,3 +1,4 @@
+from django.db import transaction
 from rest_framework import serializers
 
 from businesses.models import Membership
@@ -19,7 +20,6 @@ class ProviderSerializer(serializers.ModelSerializer):
         if business is None or not Membership.objects.filter(
             user=user,
             business=business,
-            is_active=True,
         ).exists():
             raise serializers.ValidationError(
                 {"user": "کاربر باید عضو فعال این کسب‌وکار باشد"}
@@ -27,8 +27,11 @@ class ProviderSerializer(serializers.ModelSerializer):
         return attrs
 
     def update(self, instance, validated_data):
-        for field, value in validated_data.items():
-            setattr(instance, field, value)
-        if validated_data:
-            instance.save(update_fields=[*validated_data, "updated_at"])
-        return instance
+        with transaction.atomic():
+            locked = Provider.objects.select_for_update().get(pk=instance.pk)
+            locked.refresh_from_db()
+            for field, value in validated_data.items():
+                setattr(locked, field, value)
+            if validated_data:
+                locked.save(update_fields=[*validated_data, "updated_at"])
+        return locked

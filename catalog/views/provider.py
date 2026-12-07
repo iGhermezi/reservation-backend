@@ -1,11 +1,11 @@
 from django.db import transaction
+from django.http import Http404
 from django.shortcuts import get_object_or_404
-from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.viewsets import ModelViewSet
 
-from appointments.models import Appointment
+from appointments.services.active_appointments import active_appointments
 from businesses.models import Business
 from businesses.permissions import BusinessPermission
 from catalog.models import Provider
@@ -35,20 +35,7 @@ class ProviderViewSet(ModelViewSet):
         serializer.save(business=self.get_business())
 
     def _active_appointments(self, provider):
-        now = timezone.now()
-        return Appointment.objects.filter(
-            provider=provider,
-            status__in=[
-                Appointment.Status.HELD,
-                Appointment.Status.PENDING_REVIEW,
-                Appointment.Status.AWAITING_REUPLOAD,
-                Appointment.Status.CONFIRMED,
-            ],
-            end_at__gt=now,
-        ).exclude(
-            status=Appointment.Status.HELD,
-            occupies_until__lt=now,
-        )
+        return active_appointments(provider=provider)
 
     def _deactivate(self, provider):
         with transaction.atomic():
@@ -63,9 +50,12 @@ class ProviderViewSet(ModelViewSet):
 
     def perform_update(self, serializer):
         with transaction.atomic():
-            locked = Provider.objects.select_for_update().get(
-                pk=serializer.instance.pk
-            )
+            try:
+                locked = Provider.objects.select_for_update().get(
+                    pk=serializer.instance.pk
+                )
+            except Provider.DoesNotExist as exc:
+                raise Http404 from exc
             locked.refresh_from_db()
             serializer.instance = locked
             if serializer.validated_data.get("is_active") is False:
@@ -79,4 +69,7 @@ class ProviderViewSet(ModelViewSet):
                 serializer.save()
 
     def perform_destroy(self, instance):
-        self._deactivate(instance)
+        try:
+            self._deactivate(instance)
+        except Provider.DoesNotExist as exc:
+            raise Http404 from exc

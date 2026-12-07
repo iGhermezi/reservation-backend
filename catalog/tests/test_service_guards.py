@@ -19,6 +19,19 @@ from appointments.services.create_booking import SlotTakenError, create_booking
 
 
 class ServiceGuardTests(CatalogGuardTestMixin, TestCase):
+    def test_capacity_zero_is_rejected_by_service_validation(self):
+        serializer = ServiceSerializer(
+            data={
+                "name": "invalid capacity",
+                "price": 100000,
+                "duration_type": "fixed",
+                "duration_minutes": 30,
+                "capacity": 0,
+            },
+            context={"business": self.business},
+        )
+        self.assertFalse(serializer.is_valid())
+
     def test_capacity_cannot_drop_below_overlapping_bookings_per_provider(self):
         self.make_appointment()
         self.make_appointment()

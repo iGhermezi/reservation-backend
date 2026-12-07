@@ -1,4 +1,5 @@
 from django.db import IntegrityError, transaction
+from django.http import Http404
 from django.shortcuts import get_object_or_404
 from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
@@ -52,7 +53,10 @@ class ServiceViewSet(ModelViewSet):
 
     def perform_destroy(self, instance):
         with transaction.atomic():
-            service = Service.objects.select_for_update().get(pk=instance.pk)
+            try:
+                service = Service.objects.select_for_update().get(pk=instance.pk)
+            except Service.DoesNotExist as exc:
+                raise Http404 from exc
             if active_service_appointments(service).exists():
                 raise ValidationError(
                     "خدمتی که نوبت فعال دارد قابل غیرفعال‌سازی نیست"
