@@ -25,7 +25,6 @@ def check_and_record_request_attempt(scope, key, limit, duration):
             client_ip=lock_key,
             created_at__gte=cutoff,
         )
-        attempts.filter(created_at__lt=cutoff).delete()
         if attempts.count() >= limit:
             oldest = attempts.order_by("created_at").values_list(
                 "created_at", flat=True

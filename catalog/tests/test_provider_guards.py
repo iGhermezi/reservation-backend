@@ -3,6 +3,7 @@ from datetime import timedelta
 from threading import Barrier
 
 from django.db import close_old_connections
+from django.db import IntegrityError, transaction
 from django.test import TestCase, TransactionTestCase
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
@@ -19,6 +20,19 @@ from catalog.views.provider import ProviderViewSet
 
 
 class ProviderGuardTests(CatalogGuardTestMixin, TestCase):
+    def test_inactive_provider_rechecked_when_service_is_saved(self):
+        serializer = ServiceSerializer(
+            self.service,
+            data={"providers": [self.provider.pk]},
+            partial=True,
+            context={"business": self.business},
+        )
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        Provider.objects.filter(pk=self.provider.pk).update(is_active=False)
+
+        with self.assertRaises(ValidationError):
+            serializer.save()
+
     def test_inactive_provider_cannot_be_assigned_to_service(self):
         inactive_provider = Provider.objects.create(
             business=self.business,
@@ -139,6 +153,27 @@ class ProviderGuardTests(CatalogGuardTestMixin, TestCase):
         self.provider.refresh_from_db()
         self.assertFalse(self.provider.is_active)
         self.assertFalse(self.service.providers.filter(pk=self.provider.pk).exists())
+
+    def test_provider_deactivation_rejected_with_active_held_appointment(self):
+        self.make_appointment(status=Appointment.Status.HELD)
+        client = APIClient()
+        client.force_authenticate(self.user)
+
+        response = client.delete(
+            f"/api/v1/businesses/{self.business.pk}/providers/{self.provider.pk}/"
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.provider.refresh_from_db()
+        self.assertTrue(self.provider.is_active)
+
+    def test_provider_deactivation_cannot_have_held_appointment_without_expiry(self):
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                self.make_appointment(
+                    status=Appointment.Status.HELD,
+                    hold_expiry=False,
+                )
 
     def test_provider_deactivation_allowed_with_no_appointments(self):
         client = APIClient()

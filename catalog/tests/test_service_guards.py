@@ -6,6 +6,7 @@ from django.db import close_old_connections
 from django.http import Http404
 from django.test import TestCase, TransactionTestCase
 from django.utils import timezone
+from django.db import IntegrityError, transaction
 from rest_framework import serializers
 from rest_framework.test import APIClient
 
@@ -19,6 +20,162 @@ from appointments.services.create_booking import SlotTakenError, create_booking
 
 
 class ServiceGuardTests(CatalogGuardTestMixin, TestCase):
+    def test_patch_deactivation_with_confirmed_appointment_is_rejected(self):
+        self.make_appointment()
+        client = APIClient()
+        client.force_authenticate(self.user)
+
+        response = client.patch(
+            f"/api/v1/businesses/{self.business.pk}/services/{self.service.pk}/",
+            {"is_active": False},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.service.refresh_from_db()
+        self.assertTrue(self.service.is_active)
+
+    def test_put_deactivation_with_confirmed_appointment_is_rejected(self):
+        self.make_appointment()
+        client = APIClient()
+        client.force_authenticate(self.user)
+
+        response = client.put(
+            f"/api/v1/businesses/{self.business.pk}/services/{self.service.pk}/",
+            {
+                "name": self.service.name,
+                "price": self.service.price,
+                "duration_type": self.service.duration_type,
+                "duration_minutes": self.service.duration_minutes,
+                "min_minutes": self.service.min_minutes,
+                "max_minutes": self.service.max_minutes,
+                "step_minutes": self.service.step_minutes,
+                "deposit_amount": self.service.deposit_amount,
+                "capacity": self.service.capacity,
+                "providers": [self.provider.pk],
+                "is_active": False,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.service.refresh_from_db()
+        self.assertTrue(self.service.is_active)
+
+    def test_patch_deactivation_with_active_held_is_rejected(self):
+        self.make_appointment(status=Appointment.Status.HELD)
+        client = APIClient()
+        client.force_authenticate(self.user)
+
+        response = client.patch(
+            f"/api/v1/businesses/{self.business.pk}/services/{self.service.pk}/",
+            {"is_active": False},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.service.refresh_from_db()
+        self.assertTrue(self.service.is_active)
+
+    def test_patch_deactivation_with_only_cancelled_past_and_expired_held_succeeds(self):
+        self.make_appointment(status=Appointment.Status.CANCELLED)
+        self.make_appointment(day=timezone.localdate() - timedelta(days=2))
+        expired = self.make_appointment(status=Appointment.Status.HELD)
+        expired.occupies_until = timezone.now() - timedelta(minutes=1)
+        expired.save(update_fields=["occupies_until"])
+        client = APIClient()
+        client.force_authenticate(self.user)
+
+        response = client.patch(
+            f"/api/v1/businesses/{self.business.pk}/services/{self.service.pk}/",
+            {"is_active": False},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.service.refresh_from_db()
+        self.assertFalse(self.service.is_active)
+
+    def test_inactive_service_description_can_change_when_active_name_is_taken(self):
+        self.service.name = "same name"
+        self.service.is_active = False
+        self.service.save(update_fields=["name", "is_active"])
+        Service.objects.create(
+            business=self.business,
+            name="same name",
+            price=100000,
+            duration_minutes=30,
+        )
+        client = APIClient()
+        client.force_authenticate(self.user)
+
+        response = client.patch(
+            f"/api/v1/businesses/{self.business.pk}/services/{self.service.pk}/",
+            {"description": "changed"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+    def test_inactive_service_cannot_reactivate_when_active_name_is_taken(self):
+        self.service.name = "same name"
+        self.service.is_active = False
+        self.service.save(update_fields=["name", "is_active"])
+        Service.objects.create(
+            business=self.business,
+            name="same name",
+            price=100000,
+            duration_minutes=30,
+        )
+        client = APIClient()
+        client.force_authenticate(self.user)
+
+        response = client.patch(
+            f"/api/v1/businesses/{self.business.pk}/services/{self.service.pk}/",
+            {"is_active": True},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.service.refresh_from_db()
+        self.assertFalse(self.service.is_active)
+
+    def test_service_delete_with_only_expired_held_appointment_succeeds(self):
+        expired = self.make_appointment(status=Appointment.Status.HELD)
+        expired.occupies_until = timezone.now() - timedelta(minutes=1)
+        expired.save(update_fields=["occupies_until"])
+        client = APIClient()
+        client.force_authenticate(self.user)
+
+        response = client.delete(
+            f"/api/v1/businesses/{self.business.pk}/services/{self.service.pk}/"
+        )
+
+        self.assertEqual(response.status_code, 204)
+        self.service.refresh_from_db()
+        self.assertFalse(self.service.is_active)
+
+    def test_service_delete_with_active_held_appointment_is_rejected(self):
+        self.make_appointment(status=Appointment.Status.HELD)
+        client = APIClient()
+        client.force_authenticate(self.user)
+
+        response = client.delete(
+            f"/api/v1/businesses/{self.business.pk}/services/{self.service.pk}/"
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.service.refresh_from_db()
+        self.assertTrue(self.service.is_active)
+
+    def test_database_rejects_held_appointment_without_expiry(self):
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                self.make_appointment(
+                    status=Appointment.Status.HELD,
+                    hold_expiry=False,
+                )
+
     def test_capacity_zero_is_rejected_by_service_validation(self):
         serializer = ServiceSerializer(
             data={
@@ -73,6 +230,54 @@ class ServiceGuardTests(CatalogGuardTestMixin, TestCase):
         self.assertTrue(serializer.is_valid(), serializer.errors)
         with self.assertRaises(serializers.ValidationError):
             serializer.save()
+
+    def test_capacity_can_be_reduced_when_only_expired_held_bookings_overlap(self):
+        for start_time in (time(10), time(10)):
+            appointment = self.make_appointment(
+                start_time=start_time,
+                status=Appointment.Status.HELD,
+            )
+            appointment.occupies_until = timezone.now() - timedelta(minutes=1)
+            appointment.save(update_fields=["occupies_until"])
+        serializer = ServiceSerializer(
+            self.service,
+            data={"capacity": 1},
+            partial=True,
+            context={"business": self.business},
+        )
+
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        serializer.save()
+        self.service.refresh_from_db()
+        self.assertEqual(self.service.capacity, 1)
+
+    def test_capacity_reduction_is_blocked_by_active_held_bookings(self):
+        self.make_appointment(
+            status=Appointment.Status.HELD,
+            start_time=time(10),
+        )
+        self.make_appointment(
+            status=Appointment.Status.HELD,
+            start_time=time(10),
+        )
+        serializer = ServiceSerializer(
+            self.service,
+            data={"capacity": 1},
+            partial=True,
+            context={"business": self.business},
+        )
+
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        with self.assertRaises(serializers.ValidationError):
+            serializer.save()
+
+    def test_capacity_cannot_be_reduced_if_held_expiry_is_null(self):
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                self.make_appointment(
+                    status=Appointment.Status.HELD,
+                    hold_expiry=False,
+                )
 
     def test_duration_cannot_become_incompatible_with_booked_appointment(self):
         self.make_appointment()

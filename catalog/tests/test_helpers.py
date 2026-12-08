@@ -51,6 +51,7 @@ class CatalogGuardTestMixin:
         start_time=time(10),
         duration=30,
         status=Appointment.Status.CONFIRMED,
+        hold_expiry=True,
     ):
         service = service or self.service
         provider = provider or self.provider
@@ -70,7 +71,7 @@ class CatalogGuardTestMixin:
             status=status,
             occupies_until=(
                 timezone.now() + timedelta(minutes=10)
-                if status == Appointment.Status.HELD
+                if status == Appointment.Status.HELD and hold_expiry
                 else None
             ),
         )

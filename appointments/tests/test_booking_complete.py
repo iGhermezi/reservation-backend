@@ -6,7 +6,8 @@ from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from appointments.models import Appointment
+from appointments.models import Appointment, AppointmentLog
+from appointments.serializers.appointment import AppointmentSerializer
 from appointments.services.cancel_booking import (
     CancelValidationError,
     cancel_appointment,
@@ -186,7 +187,20 @@ class BookingCompleteTests(TestCase):
 
     def test_reschedule_too_close_to_new_start_fails(self):
         appt = self.make_booking()
-        soon = timezone.now() + timedelta(hours=3)
+        soon_local = timezone.localtime(timezone.now() + timedelta(hours=3))
+        minute = ((soon_local.minute + 29) // 30) * 30
+        soon_local = soon_local.replace(minute=0, second=0, microsecond=0) + timedelta(
+            hours=minute // 60,
+            minutes=minute % 60,
+        )
+        soon = soon_local
+        weekday = (soon.date().weekday() + 2) % 7
+        WorkingHour.objects.create(
+            provider=self.provider,
+            weekday=weekday,
+            start_time=soon.time(),
+            end_time=(soon + timedelta(minutes=30)).time(),
+        )
         with self.assertRaises(RescheduleValidationError):
             reschedule_appointment(appt, by_user=self.user, new_start_at=soon)
 
@@ -195,6 +209,35 @@ class BookingCompleteTests(TestCase):
     def test_created_log_exists(self):
         appt = self.make_booking()
         self.assertTrue(appt.logs.filter(action="created").exists())
+
+    def test_serializing_expired_hold_does_not_write_to_database(self):
+        appointment = self.make_booking()
+        appointment.occupies_until = timezone.now() - timedelta(minutes=1)
+        appointment.save(update_fields=["occupies_until"])
+
+        data = AppointmentSerializer(appointment).data
+
+        appointment.refresh_from_db()
+        self.assertEqual(data["status"], Appointment.Status.HELD)
+        self.assertEqual(appointment.status, Appointment.Status.HELD)
+
+    def test_timeline_view_expires_and_logs_expired_hold_explicitly(self):
+        appointment = self.make_booking()
+        appointment.occupies_until = timezone.now() - timedelta(minutes=1)
+        appointment.save(update_fields=["occupies_until"])
+        client = APIClient()
+        client.force_authenticate(user=self.user)
+
+        response = client.get(
+            f"/api/v1/bookings/{appointment.public_id}/timeline/"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        appointment.refresh_from_db()
+        self.assertEqual(appointment.status, Appointment.Status.EXPIRED)
+        self.assertTrue(
+            appointment.logs.filter(action=AppointmentLog.Action.EXPIRED).exists()
+        )
 
     def test_timeline_api_returns_logs(self):
         appt = self.make_booking()

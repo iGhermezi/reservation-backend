@@ -1,5 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
-from datetime import time
+from datetime import time, timedelta
 from threading import Barrier
 
 from django.db import close_old_connections, IntegrityError, transaction
@@ -9,6 +9,7 @@ from rest_framework import serializers
 from rest_framework.test import APIClient
 
 from businesses.models import Business
+from appointments.models import Appointment
 from catalog.models import Provider, TimeOff, WorkingHour
 from catalog.serializers.working_hour import (
     TimeOffSerializer,
@@ -18,6 +19,101 @@ from catalog.tests.test_helpers import CatalogGuardTestMixin
 
 
 class WorkingHourGuardTests(CatalogGuardTestMixin, TestCase):
+    def delete_working_hour(self, day, *, appointment_status=None, past=False, wrong_weekday=False):
+        appointment_day = (
+            timezone.localdate() - timedelta(days=7)
+            if past
+            else day
+        )
+        appointment_weekday = (appointment_day.weekday() + 2) % 7
+        weekday = (
+            (appointment_weekday + 1) % 7
+            if wrong_weekday
+            else appointment_weekday
+        )
+        working_hour = WorkingHour.objects.create(
+            provider=self.provider,
+            weekday=weekday,
+            start_time=time(9),
+            end_time=time(12),
+        )
+        if appointment_status is not None:
+            appointment = self.make_appointment(
+                day=appointment_day,
+                status=appointment_status,
+            )
+            if appointment_status == Appointment.Status.HELD:
+                appointment.occupies_until = timezone.now() - timedelta(minutes=1)
+                appointment.save(update_fields=["occupies_until"])
+        client = APIClient()
+        client.force_authenticate(self.user)
+        response = client.delete(
+            f"/api/v1/businesses/{self.business.pk}/providers/"
+            f"{self.provider.pk}/working-hours/{working_hour.pk}/"
+        )
+        return response, working_hour
+
+    def test_working_hour_delete_allowed_with_only_cancelled_appointment(self):
+        response, working_hour = self.delete_working_hour(
+            self.future_day(),
+            appointment_status=Appointment.Status.CANCELLED,
+        )
+        self.assertEqual(response.status_code, 204)
+        self.assertFalse(WorkingHour.objects.filter(pk=working_hour.pk).exists())
+
+    def test_working_hour_delete_allowed_with_only_past_appointment(self):
+        response, working_hour = self.delete_working_hour(
+            self.future_day(),
+            past=True,
+        )
+        self.assertEqual(response.status_code, 204)
+        self.assertFalse(WorkingHour.objects.filter(pk=working_hour.pk).exists())
+
+    def test_working_hour_delete_allowed_with_only_expired_held_appointment(self):
+        response, working_hour = self.delete_working_hour(
+            self.future_day(),
+            appointment_status=Appointment.Status.HELD,
+        )
+        self.assertEqual(response.status_code, 204)
+        self.assertFalse(WorkingHour.objects.filter(pk=working_hour.pk).exists())
+
+    def test_working_hour_delete_allowed_when_appointment_is_other_weekday(self):
+        response, working_hour = self.delete_working_hour(
+            self.future_day(),
+            appointment_status=Appointment.Status.CONFIRMED,
+            wrong_weekday=True,
+        )
+        self.assertEqual(response.status_code, 204)
+        self.assertFalse(WorkingHour.objects.filter(pk=working_hour.pk).exists())
+
+    def test_working_hour_delete_rejected_for_active_held_appointment(self):
+        day = self.future_day()
+        weekday = (day.weekday() + 2) % 7
+        working_hour = WorkingHour.objects.create(
+            provider=self.provider,
+            weekday=weekday,
+            start_time=time(9),
+            end_time=time(12),
+        )
+        self.make_appointment(day=day, status=Appointment.Status.HELD)
+        client = APIClient()
+        client.force_authenticate(self.user)
+
+        response = client.delete(
+            f"/api/v1/businesses/{self.business.pk}/providers/"
+            f"{self.provider.pk}/working-hours/{working_hour.pk}/"
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertTrue(WorkingHour.objects.filter(pk=working_hour.pk).exists())
+
+    def test_database_rejects_held_appointment_without_expiry(self):
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                self.make_appointment(
+                    status=Appointment.Status.HELD,
+                    hold_expiry=False,
+                )
     def test_database_rejects_orm_overlap(self):
         WorkingHour.objects.create(
             provider=self.provider,

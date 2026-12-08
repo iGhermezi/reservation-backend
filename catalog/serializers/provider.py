@@ -22,7 +22,7 @@ class ProviderSerializer(serializers.ModelSerializer):
             business=business,
         ).exists():
             raise serializers.ValidationError(
-                {"user": "کاربر باید عضو فعال این کسب‌وکار باشد"}
+                {"user": "کاربر باید عضو این کسب‌وکار باشد"}
             )
         return attrs
 

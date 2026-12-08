@@ -107,6 +107,31 @@ class FreeSlotsTests(TestCase):
             ["09:00", "09:30", "10:00", "10:30", "11:00", "11:30"],
         )
 
+    def test_full_day_time_off_blocks_every_slot(self):
+        TimeOff.objects.create(
+            provider=self.provider,
+            date=self.day,
+        )
+
+        slots = get_free_slots(self.provider, self.service, self.day)
+
+        self.assertEqual(slots, [])
+
+    def test_hourly_time_off_blocks_only_covered_slots(self):
+        TimeOff.objects.create(
+            provider=self.provider,
+            date=self.day,
+            start_time=time(10),
+            end_time=time(11),
+        )
+
+        slots = get_free_slots(self.provider, self.service, self.day)
+
+        self.assertEqual(
+            [slot.strftime("%H:%M") for slot in slots],
+            ["09:00", "09:30", "11:00", "11:30"],
+        )
+
     def test_expired_hold_does_not_block_slot(self):
         Appointment.objects.create(
             business=self.business,
