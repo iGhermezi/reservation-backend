@@ -87,6 +87,10 @@ class AppointmentLog(BaseModel):
         CANCELLED = "cancelled", "لغو شد"
         RESCHEDULED = "rescheduled", "تغییر زمان"
         EXPIRED = "expired", "منقضی شد"
+        RECEIPT_UPLOADED = "receipt_uploaded", "رسید بارگذاری شد"
+        RECEIPT_APPROVED = "receipt_approved", "رسید تایید شد"
+        RECEIPT_REJECTED = "receipt_rejected", "رسید رد شد"
+        RECEIPT_EXPIRED = "receipt_expired", "رسید منقضی شد"
 
     appointment = models.ForeignKey(
         Appointment, on_delete=models.CASCADE, related_name="logs"
@@ -118,6 +122,8 @@ class Receipt(BaseModel):
         PENDING_REVIEW = "pending_review", "در انتظار بررسی"
         APPROVED = "approved", "تایید شده"
         REJECTED = "rejected", "رد شده"
+        EXPIRED = "expired", "منقضی شده"
+        CANCELLED = "cancelled", "لغو شده"
 
     appointment = models.ForeignKey(
         Appointment,
@@ -138,6 +144,7 @@ class Receipt(BaseModel):
         choices=Status.choices,
         default=Status.PENDING_REVIEW,
     )
+    verified_amount = models.PositiveBigIntegerField(null=True, blank=True)
     uploaded_at = models.DateTimeField(auto_now_add=True)
     reviewed_at = models.DateTimeField(null=True, blank=True)
     reviewer = models.ForeignKey(

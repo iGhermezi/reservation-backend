@@ -3,13 +3,14 @@ from mimetypes import guess_type
 from django.http import FileResponse
 from django.shortcuts import get_object_or_404
 from rest_framework import status
-from rest_framework.exceptions import PermissionDenied
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from appointments.models import Appointment, Receipt
 from appointments.serializers.receipt import (
+    ReceiptApprovalSerializer,
     ReceiptReviewSerializer,
     ReceiptSerializer,
     ReceiptUploadSerializer,
@@ -52,15 +53,25 @@ class BusinessReceiptListView(APIView):
 
     def get(self, request, business_pk):
         expire_overdue_receipts(business_pk)
-        receipts = (
-            Receipt.objects.filter(
-                appointment__business_id=business_pk,
-                appointment__status=Appointment.Status.PENDING_REVIEW,
-                status=Receipt.Status.PENDING_REVIEW,
-            )
-            .select_related("appointment", "uploader", "reviewer")
-            .order_by("uploaded_at")
+        requested_status = request.query_params.get(
+            "status",
+            Receipt.Status.PENDING_REVIEW,
         )
+        valid_statuses = {value for value, _label in Receipt.Status.choices}
+        if requested_status not in valid_statuses and requested_status != "all":
+            raise ValidationError({"status": "Invalid receipt status."})
+        receipts = Receipt.objects.filter(
+            appointment__business_id=business_pk,
+        )
+        if requested_status != "all":
+            receipts = receipts.filter(status=requested_status)
+        if requested_status == Receipt.Status.PENDING_REVIEW:
+            receipts = receipts.filter(
+                appointment__status=Appointment.Status.PENDING_REVIEW
+            )
+        receipts = receipts.select_related(
+            "appointment", "uploader", "reviewer"
+        ).order_by("uploaded_at")
         return Response(
             ReceiptSerializer(
                 receipts,
@@ -74,12 +85,22 @@ class BusinessReceiptReviewView(APIView):
     permission_classes = [IsAuthenticated, ReceiptReviewPermission]
 
     def post(self, request, business_pk, receipt_pk, action):
+        if not Receipt.objects.filter(
+            pk=receipt_pk,
+            appointment__business_id=business_pk,
+        ).exists():
+            raise NotFound("Receipt not found.")
         reason = ""
         if action == "reject":
             serializer = ReceiptReviewSerializer(data=request.data)
             serializer.is_valid(raise_exception=True)
             reason = serializer.validated_data["reason"]
-        elif action != "approve":
+            verified_amount = None
+        elif action == "approve":
+            serializer = ReceiptApprovalSerializer(data=request.data)
+            serializer.is_valid(raise_exception=True)
+            verified_amount = serializer.validated_data["verified_amount"]
+        else:
             return Response(status=status.HTTP_404_NOT_FOUND)
 
         receipt = review_receipt(
@@ -88,6 +109,7 @@ class BusinessReceiptReviewView(APIView):
             user=request.user,
             approve=action == "approve",
             reason=reason,
+            verified_amount=verified_amount,
         )
         return Response(
             ReceiptSerializer(
@@ -112,11 +134,37 @@ class ReceiptImageView(APIView):
                 business_id=appointment.business_id,
                 is_active=True,
             ).first()
-            if membership is None or not membership.has_permission("receipts.review"):
+            if membership is None:
+                raise NotFound("Receipt not found.")
+            if not membership.has_permission("receipts.review"):
                 raise PermissionDenied("You may not view this receipt.")
 
         content_type = guess_type(receipt.file.name)[0] or "application/octet-stream"
-        return FileResponse(
-            receipt.file.open("rb"),
-            content_type=content_type,
+        try:
+            file_handle = receipt.file.open("rb")
+        except (FileNotFoundError, OSError) as exc:
+            raise NotFound("Receipt image not found.") from exc
+        return FileResponse(file_handle, content_type=content_type)
+
+
+class CustomerReceiptListView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, public_id):
+        appointment = get_object_or_404(
+            Appointment.objects.only("id", "customer_id", "business_id"),
+            public_id=public_id,
+        )
+        if appointment.customer_id != request.user.pk:
+            raise PermissionDenied("You do not own this appointment.")
+        expire_overdue_receipts(appointment.business_id)
+        receipts = Receipt.objects.filter(
+            appointment_id=appointment.pk,
+        ).order_by("uploaded_at")
+        return Response(
+            ReceiptSerializer(
+                receipts,
+                many=True,
+                context={"request": request},
+            ).data
         )

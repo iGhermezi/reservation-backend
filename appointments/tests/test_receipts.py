@@ -9,7 +9,7 @@ from PIL import Image
 from rest_framework.test import APITestCase
 
 from accounts.models import User
-from appointments.models import Appointment, Receipt
+from appointments.models import Appointment, AppointmentLog, Receipt
 from businesses.models import Business, Membership
 from catalog.models import Provider, Service
 
@@ -84,22 +84,38 @@ class ReceiptFlowTests(APITestCase):
         self.service.providers.add(self.provider)
         self.appointment = self.make_held_appointment(self.customer)
 
-    def make_held_appointment(self, customer):
-        start = timezone.make_aware(
+    def make_held_appointment(
+        self,
+        customer,
+        *,
+        business=None,
+        provider=None,
+        service=None,
+        start=None,
+        status=Appointment.Status.HELD,
+    ):
+        business = business or self.business
+        provider = provider or self.provider
+        service = service or self.service
+        start = start or timezone.make_aware(
             datetime.combine(timezone.localdate() + timedelta(days=7), time(10))
         )
         return Appointment.objects.create(
-            business=self.business,
+            business=business,
             customer=customer,
-            provider=self.provider,
-            service=self.service,
+            provider=provider,
+            service=service,
             start_at=start,
             end_at=start + timedelta(minutes=30),
             duration_minutes=30,
             price_final=50000,
             deposit_amount=10000,
-            status=Appointment.Status.HELD,
-            occupies_until=timezone.now() + timedelta(minutes=10),
+            status=status,
+            occupies_until=(
+                timezone.now() + timedelta(minutes=10)
+                if status == Appointment.Status.HELD
+                else None
+            ),
         )
 
     def png_upload(self, name="receipt.png"):
@@ -123,6 +139,32 @@ class ReceiptFlowTests(APITestCase):
             "large.png",
             content,
             content_type="image/png",
+        )
+
+    def boundary_png_upload(self):
+        image_buffer = BytesIO()
+        Image.new("RGB", (2, 2), color="white").save(
+            image_buffer,
+            format="PNG",
+        )
+        content = image_buffer.getvalue()
+        content += b"\0" * (5 * 1024 * 1024 - len(content))
+        return SimpleUploadedFile(
+            "boundary.png",
+            content,
+            content_type="image/png",
+        )
+
+    def jpeg_upload(self):
+        image_buffer = BytesIO()
+        Image.new("RGB", (8, 8), color="blue").save(
+            image_buffer,
+            format="JPEG",
+        )
+        return SimpleUploadedFile(
+            "receipt.jpg",
+            image_buffer.getvalue(),
+            content_type="image/jpeg",
         )
 
     def upload(self, customer=None, appointment=None):
@@ -160,6 +202,26 @@ class ReceiptFlowTests(APITestCase):
             self.appointment.review_deadline_at,
             timezone.now() + timedelta(hours=12),
         )
+        self.assertIsNone(self.appointment.occupies_until)
+
+    def test_upload_rejects_an_expired_held_appointment(self):
+        self.appointment.occupies_until = timezone.now() - timedelta(seconds=1)
+        self.appointment.save(update_fields=["occupies_until"])
+
+        response = self.upload()
+
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(Receipt.objects.filter(appointment=self.appointment).exists())
+
+    def test_upload_rejects_appointments_outside_uploadable_states(self):
+        self.appointment.status = Appointment.Status.CONFIRMED
+        self.appointment.occupies_until = None
+        self.appointment.save(update_fields=["status", "occupies_until"])
+
+        response = self.upload()
+
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(Receipt.objects.filter(appointment=self.appointment).exists())
 
     def test_customer_cannot_upload_receipt_for_another_customers_appointment(self):
         foreign_appointment = self.make_held_appointment(self.other_customer)
@@ -177,13 +239,18 @@ class ReceiptFlowTests(APITestCase):
         receipt_id = upload_response.data["id"]
         self.client.force_authenticate(self.owner)
 
-        response = self.client.post(self.review_url(receipt_id, "approve"))
+        response = self.client.post(
+            self.review_url(receipt_id, "approve"),
+            {"verified_amount": 10000},
+            format="json",
+        )
 
         self.assertEqual(response.status_code, 200)
         self.appointment.refresh_from_db()
         receipt = Receipt.objects.get(pk=receipt_id)
         self.assertEqual(self.appointment.status, Appointment.Status.CONFIRMED)
         self.assertEqual(receipt.status, Receipt.Status.APPROVED)
+        self.assertEqual(receipt.verified_amount, 10000)
         self.assertEqual(receipt.reviewer, self.owner_membership)
         self.assertIsNotNone(receipt.reviewed_at)
 
@@ -294,6 +361,29 @@ class ReceiptFlowTests(APITestCase):
 
     def test_business_receipt_list_is_scoped_and_excludes_other_business(self):
         self.upload()
+        other_business = Business.objects.create(
+            name="Other receipt business",
+            slug="other-receipt-business",
+            city="Tehran",
+        )
+        other_provider = Provider.objects.create(
+            business=other_business,
+            display_name="Other receipt provider",
+        )
+        other_service = Service.objects.create(
+            business=other_business,
+            name="Other receipt service",
+            price=50000,
+            duration_minutes=30,
+        )
+        other_service.providers.add(other_provider)
+        other_appointment = self.make_held_appointment(
+            self.customer,
+            business=other_business,
+            provider=other_provider,
+            service=other_service,
+        )
+        self.upload(appointment=other_appointment)
         self.client.force_authenticate(self.owner)
 
         response = self.client.get(
@@ -329,10 +419,12 @@ class ReceiptFlowTests(APITestCase):
 
         response = self.client.post(
             f"/api/v1/businesses/{other_business.pk}/receipts/"
-            f"{receipt_id}/approve/"
+            f"{receipt_id}/approve/",
+            {"verified_amount": 10000},
+            format="json",
         )
 
-        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.status_code, 404)
 
     def test_unrelated_user_cannot_view_receipt_image(self):
         receipt_id = self.upload().data["id"]
@@ -341,6 +433,24 @@ class ReceiptFlowTests(APITestCase):
         response = self.client.get(
             f"/api/v1/receipts/{receipt_id}/image/"
         )
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_staff_without_receipt_permission_cannot_list_receipts(self):
+        self.upload()
+        self.client.force_authenticate(self.no_permission_staff)
+
+        response = self.client.get(
+            f"/api/v1/businesses/{self.business.pk}/receipts/"
+        )
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_staff_without_receipt_permission_cannot_view_receipt_image(self):
+        receipt_id = self.upload().data["id"]
+        self.client.force_authenticate(self.no_permission_staff)
+
+        response = self.client.get(f"/api/v1/receipts/{receipt_id}/image/")
 
         self.assertEqual(response.status_code, 403)
 
@@ -362,6 +472,7 @@ class ReceiptFlowTests(APITestCase):
         )
 
     def test_third_rejection_expires_appointment_and_releases_hold(self):
+        last_receipt_id = None
         for rejection_number in range(3):
             if rejection_number:
                 self.client.force_authenticate(self.customer)
@@ -374,6 +485,7 @@ class ReceiptFlowTests(APITestCase):
                 receipt_id = response.data["id"]
             else:
                 receipt_id = self.upload().data["id"]
+            last_receipt_id = receipt_id
 
             self.client.force_authenticate(self.reviewer)
             response = self.client.post(
@@ -387,6 +499,276 @@ class ReceiptFlowTests(APITestCase):
         self.assertEqual(self.appointment.receipt_reject_count, 3)
         self.assertEqual(self.appointment.status, Appointment.Status.EXPIRED)
         self.assertIsNone(self.appointment.occupies_until)
+        self.assertEqual(
+            Receipt.objects.get(pk=last_receipt_id).status,
+            Receipt.Status.REJECTED,
+        )
+
+    def test_jpeg_receipt_upload_is_accepted(self):
+        self.client.force_authenticate(self.customer)
+
+        response = self.client.post(
+            f"/api/v1/bookings/{self.appointment.public_id}/receipt/",
+            {"file": self.jpeg_upload()},
+            format="multipart",
+        )
+
+        self.assertEqual(response.status_code, 201)
+
+    def test_receipt_at_five_megabyte_limit_is_accepted(self):
+        self.client.force_authenticate(self.customer)
+
+        response = self.client.post(
+            f"/api/v1/bookings/{self.appointment.public_id}/receipt/",
+            {"file": self.boundary_png_upload()},
+            format="multipart",
+        )
+
+        self.assertEqual(response.status_code, 201)
+
+    def test_approval_requires_verified_amount(self):
+        receipt_id = self.upload().data["id"]
+        self.client.force_authenticate(self.owner)
+
+        response = self.client.post(
+            self.review_url(receipt_id, "approve"),
+            {},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.appointment.refresh_from_db()
+        self.assertEqual(
+            self.appointment.status,
+            Appointment.Status.PENDING_REVIEW,
+        )
+
+    def test_reupload_does_not_extend_review_deadline(self):
+        receipt_id = self.upload().data["id"]
+        self.appointment.refresh_from_db()
+        first_deadline = self.appointment.review_deadline_at
+        self.client.force_authenticate(self.reviewer)
+        self.client.post(
+            self.review_url(receipt_id, "reject"),
+            {"reason": "Unreadable"},
+            format="json",
+        )
+        self.client.force_authenticate(self.customer)
+
+        response = self.client.post(
+            f"/api/v1/bookings/{self.appointment.public_id}/receipt/",
+            {"file": self.png_upload("reupload.png")},
+            format="multipart",
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.appointment.refresh_from_db()
+        self.assertEqual(self.appointment.review_deadline_at, first_deadline)
+
+    def test_awaiting_reupload_expires_on_receipt_list_after_deadline(self):
+        receipt_id = self.upload().data["id"]
+        self.client.force_authenticate(self.reviewer)
+        self.client.post(
+            self.review_url(receipt_id, "reject"),
+            {"reason": "Unreadable"},
+            format="json",
+        )
+        self.appointment.review_deadline_at = timezone.now() - timedelta(seconds=1)
+        self.appointment.save(update_fields=["review_deadline_at"])
+        self.client.force_authenticate(self.owner)
+
+        response = self.client.get(
+            f"/api/v1/businesses/{self.business.pk}/receipts/"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.appointment.refresh_from_db()
+        self.assertEqual(self.appointment.status, Appointment.Status.EXPIRED)
+        self.assertIsNone(self.appointment.occupies_until)
+
+    def test_receipt_upload_after_appointment_start_is_rejected(self):
+        self.appointment.start_at = timezone.now() - timedelta(seconds=1)
+        self.appointment.end_at = timezone.now() + timedelta(minutes=29)
+        self.appointment.save(update_fields=["start_at", "end_at"])
+
+        response = self.upload()
+
+        self.assertEqual(response.status_code, 400)
+        self.appointment.refresh_from_db()
+        self.assertEqual(self.appointment.status, Appointment.Status.EXPIRED)
+
+    def test_receipt_review_after_appointment_start_is_rejected(self):
+        receipt_id = self.upload().data["id"]
+        self.appointment.start_at = timezone.now() - timedelta(seconds=1)
+        self.appointment.end_at = timezone.now() + timedelta(minutes=29)
+        self.appointment.save(update_fields=["start_at", "end_at"])
+        self.client.force_authenticate(self.owner)
+
+        response = self.client.post(
+            self.review_url(receipt_id, "approve"),
+            {"verified_amount": 10000},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.appointment.refresh_from_db()
+        self.assertEqual(self.appointment.status, Appointment.Status.EXPIRED)
+        self.assertEqual(
+            Receipt.objects.get(pk=receipt_id).status,
+            Receipt.Status.EXPIRED,
+        )
+
+    def test_receipt_rejection_after_appointment_start_is_rejected(self):
+        receipt_id = self.upload().data["id"]
+        self.appointment.start_at = timezone.now() - timedelta(seconds=1)
+        self.appointment.end_at = timezone.now() + timedelta(minutes=29)
+        self.appointment.save(update_fields=["start_at", "end_at"])
+        self.client.force_authenticate(self.reviewer)
+
+        response = self.client.post(
+            self.review_url(receipt_id, "reject"),
+            {"reason": "Too late"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.appointment.refresh_from_db()
+        self.assertEqual(self.appointment.status, Appointment.Status.EXPIRED)
+        self.assertEqual(
+            Receipt.objects.get(pk=receipt_id).status,
+            Receipt.Status.EXPIRED,
+        )
+
+    def test_review_deadline_is_capped_at_appointment_start(self):
+        self.appointment.start_at = timezone.now() + timedelta(hours=2)
+        self.appointment.end_at = self.appointment.start_at + timedelta(minutes=30)
+        self.appointment.save(update_fields=["start_at", "end_at"])
+
+        response = self.upload()
+
+        self.assertEqual(response.status_code, 201)
+        self.appointment.refresh_from_db()
+        self.assertEqual(
+            self.appointment.review_deadline_at,
+            self.appointment.start_at,
+        )
+
+    def test_cancel_marks_pending_receipt_cancelled(self):
+        receipt_id = self.upload().data["id"]
+        self.client.force_authenticate(self.customer)
+
+        response = self.client.post(
+            f"/api/v1/bookings/{self.appointment.public_id}/cancel/"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            Receipt.objects.get(pk=receipt_id).status,
+            Receipt.Status.CANCELLED,
+        )
+
+    def test_expiring_appointment_marks_pending_receipt_expired(self):
+        receipt_id = self.upload().data["id"]
+        self.appointment.review_deadline_at = timezone.now() - timedelta(seconds=1)
+        self.appointment.save(update_fields=["review_deadline_at"])
+        self.client.force_authenticate(self.owner)
+
+        self.client.get(f"/api/v1/businesses/{self.business.pk}/receipts/")
+
+        self.assertEqual(
+            Receipt.objects.get(pk=receipt_id).status,
+            Receipt.Status.EXPIRED,
+        )
+
+    def test_customer_can_view_receipt_history_and_rejection_reason(self):
+        receipt_id = self.upload().data["id"]
+        self.client.force_authenticate(self.reviewer)
+        self.client.post(
+            self.review_url(receipt_id, "reject"),
+            {"reason": "Please upload a clearer image."},
+            format="json",
+        )
+        self.client.force_authenticate(self.customer)
+
+        response = self.client.get(
+            f"/api/v1/bookings/{self.appointment.public_id}/receipts/"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data[0]["status"], Receipt.Status.REJECTED)
+        self.assertEqual(
+            response.data[0]["rejection_reason"],
+            "Please upload a clearer image.",
+        )
+
+    def test_customer_receipt_history_lazily_expires_overdue_receipt(self):
+        receipt_id = self.upload().data["id"]
+        self.appointment.review_deadline_at = timezone.now() - timedelta(seconds=1)
+        self.appointment.save(update_fields=["review_deadline_at"])
+        self.client.force_authenticate(self.customer)
+
+        response = self.client.get(
+            f"/api/v1/bookings/{self.appointment.public_id}/receipts/"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data[0]["status"], Receipt.Status.EXPIRED)
+        self.assertEqual(
+            Receipt.objects.get(pk=receipt_id).status,
+            Receipt.Status.EXPIRED,
+        )
+
+    def test_business_can_filter_receipt_history_by_status(self):
+        receipt_id = self.upload().data["id"]
+        self.client.force_authenticate(self.reviewer)
+        self.client.post(
+            self.review_url(receipt_id, "reject"),
+            {"reason": "Unreadable"},
+            format="json",
+        )
+        self.client.force_authenticate(self.owner)
+
+        response = self.client.get(
+            f"/api/v1/businesses/{self.business.pk}/receipts/"
+            "?status=rejected"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data), 1)
+        self.assertEqual(response.data[0]["status"], Receipt.Status.REJECTED)
+
+    def test_receipt_events_are_written_to_appointment_timeline(self):
+        receipt_id = self.upload().data["id"]
+        self.client.force_authenticate(self.owner)
+        self.client.post(
+            self.review_url(receipt_id, "approve"),
+            {"verified_amount": 10000},
+            format="json",
+        )
+        self.client.force_authenticate(self.customer)
+
+        response = self.client.get(
+            f"/api/v1/bookings/{self.appointment.public_id}/timeline/"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [entry["action"] for entry in response.data],
+            [
+                AppointmentLog.Action.RECEIPT_UPLOADED,
+                AppointmentLog.Action.RECEIPT_APPROVED,
+            ],
+        )
+
+    def test_missing_receipt_image_returns_404(self):
+        receipt_id = self.upload().data["id"]
+        receipt = Receipt.objects.get(pk=receipt_id)
+        receipt.file.storage.delete(receipt.file.name)
+        self.client.force_authenticate(self.customer)
+
+        response = self.client.get(f"/api/v1/receipts/{receipt_id}/image/")
+
+        self.assertEqual(response.status_code, 404)
 
     def test_overdue_receipt_expires_appointment_on_review_list(self):
         upload_response = self.upload()
@@ -404,4 +786,90 @@ class ReceiptFlowTests(APITestCase):
         self.assertEqual(self.appointment.status, Appointment.Status.EXPIRED)
         self.assertTrue(
             Receipt.objects.filter(pk=upload_response.data["id"]).exists()
+        )
+        self.assertEqual(
+            Receipt.objects.get(pk=upload_response.data["id"]).status,
+            Receipt.Status.EXPIRED,
+        )
+
+    def test_review_attempt_after_deadline_expires_receipt(self):
+        receipt_id = self.upload().data["id"]
+        self.appointment.review_deadline_at = timezone.now() - timedelta(seconds=1)
+        self.appointment.save(update_fields=["review_deadline_at"])
+        self.client.force_authenticate(self.owner)
+
+        response = self.client.post(
+            self.review_url(receipt_id, "approve"),
+            {"verified_amount": 10000},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.appointment.refresh_from_db()
+        self.assertEqual(self.appointment.status, Appointment.Status.EXPIRED)
+        self.assertEqual(
+            Receipt.objects.get(pk=receipt_id).status,
+            Receipt.Status.EXPIRED,
+        )
+
+    def test_expiring_one_business_does_not_expire_another_business_receipt(self):
+        other_business = Business.objects.create(
+            name="Expiry isolation business",
+            slug="expiry-isolation-business",
+            city="Tehran",
+        )
+        other_provider = Provider.objects.create(
+            business=other_business,
+            display_name="Expiry isolation provider",
+        )
+        other_service = Service.objects.create(
+            business=other_business,
+            name="Expiry isolation service",
+            price=50000,
+            duration_minutes=30,
+        )
+        other_service.providers.add(other_provider)
+        other_appointment = self.make_held_appointment(
+            self.customer,
+            business=other_business,
+            provider=other_provider,
+            service=other_service,
+        )
+        self.client.force_authenticate(self.customer)
+        response = self.client.post(
+            f"/api/v1/bookings/{other_appointment.public_id}/receipt/",
+            {"file": self.png_upload("other-business.png")},
+            format="multipart",
+        )
+        receipt_id = response.data["id"]
+        other_appointment.review_deadline_at = timezone.now() - timedelta(seconds=1)
+        other_appointment.save(update_fields=["review_deadline_at"])
+        self.client.force_authenticate(self.owner)
+
+        self.client.get(f"/api/v1/businesses/{self.business.pk}/receipts/")
+
+        other_appointment.refresh_from_db()
+        self.assertEqual(
+            other_appointment.status,
+            Appointment.Status.PENDING_REVIEW,
+        )
+        self.assertEqual(
+            Receipt.objects.get(pk=receipt_id).status,
+            Receipt.Status.PENDING_REVIEW,
+        )
+
+    def test_receipt_with_unexpired_deadline_is_not_expired_by_list_access(self):
+        receipt_id = self.upload().data["id"]
+        self.client.force_authenticate(self.owner)
+
+        self.client.get(f"/api/v1/businesses/{self.business.pk}/receipts/")
+
+        self.appointment.refresh_from_db()
+        self.assertEqual(
+            self.appointment.status,
+            Appointment.Status.PENDING_REVIEW,
+        )
+        self.assertEqual(
+            Receipt.objects.get(pk=receipt_id).status,
+            Receipt.Status.PENDING_REVIEW,
         )

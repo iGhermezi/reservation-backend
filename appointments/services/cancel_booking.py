@@ -3,7 +3,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from django.db import transaction
 from django.utils import timezone
 
-from appointments.models import Appointment, AppointmentLog
+from appointments.models import Appointment, AppointmentLog, Receipt
 from appointments.services.log import log_appointment
 
 
@@ -87,6 +87,14 @@ def cancel_appointment(appointment, by_user):
                     "status", "status_reason", "occupies_until",
                     "refund_amount", "refund_rate", "updated_at",
                 ]
+            )
+            Receipt.objects.select_for_update().filter(
+                appointment=locked,
+                status=Receipt.Status.PENDING_REVIEW,
+            ).update(
+                status=Receipt.Status.CANCELLED,
+                reviewed_at=now,
+                updated_at=now,
             )
             log_appointment(
                 locked,

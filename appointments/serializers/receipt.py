@@ -17,6 +17,20 @@ class ReceiptReviewSerializer(serializers.Serializer):
     reason = serializers.CharField(max_length=500, allow_blank=False)
 
 
+class ReceiptApprovalSerializer(serializers.Serializer):
+    verified_amount = serializers.IntegerField(
+        min_value=1,
+        max_value=9223372036854775807,
+    )
+
+    def validate_verified_amount(self, value):
+        if isinstance(self.initial_data.get("verified_amount"), bool):
+            raise serializers.ValidationError(
+                "A positive integer is required."
+            )
+        return value
+
+
 class ReceiptSerializer(serializers.ModelSerializer):
     appointment = serializers.UUIDField(
         source="appointment.public_id",
@@ -36,6 +50,7 @@ class ReceiptSerializer(serializers.ModelSerializer):
             "reviewed_at",
             "reviewer",
             "rejection_reason",
+            "verified_amount",
         ]
         read_only_fields = fields
 

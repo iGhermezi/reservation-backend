@@ -8,6 +8,7 @@ from appointments.views.timeline import AppointmentTimelineView
 from appointments.views.receipts import (
     BusinessReceiptListView,
     BusinessReceiptReviewView,
+    CustomerReceiptListView,
     CustomerReceiptUploadView,
     ReceiptImageView,
 )
@@ -70,6 +71,7 @@ urlpatterns = [
     path("api/v1/bookings/<uuid:public_id>/reschedule/",RescheduleBookingView.as_view(),name="reschedule-booking",),
     path("api/v1/bookings/<uuid:public_id>/timeline/",AppointmentTimelineView.as_view(),name="appointment-timeline",),
     path("api/v1/bookings/<uuid:public_id>/receipt/", CustomerReceiptUploadView.as_view(), name="receipt-upload"),
+    path("api/v1/bookings/<uuid:public_id>/receipts/", CustomerReceiptListView.as_view(), name="customer-receipt-list"),
     path("api/v1/receipts/<int:receipt_pk>/image/", ReceiptImageView.as_view(), name="receipt-image"),
     path("api/v1/businesses/<int:business_pk>/receipts/", BusinessReceiptListView.as_view(), name="business-receipt-list"),
     path("api/v1/businesses/<int:business_pk>/receipts/<int:receipt_pk>/<str:action>/", BusinessReceiptReviewView.as_view(), name="business-receipt-review"),
