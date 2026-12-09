@@ -114,6 +114,12 @@ def reschedule_appointment(appointment, by_user, new_start_at):
             if locked.status == Appointment.Status.HELD:
                 locked.occupies_until = now + timedelta(minutes=10)
                 update_fields.append("occupies_until")
+            if locked.review_deadline_at is not None:
+                locked.review_deadline_at = min(
+                    locked.review_deadline_at,
+                    new_start_at,
+                )
+                update_fields.append("review_deadline_at")
             locked.save(update_fields=update_fields)
             log_appointment(
                 locked,

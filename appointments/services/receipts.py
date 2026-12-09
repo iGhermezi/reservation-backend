@@ -136,6 +136,10 @@ def upload_receipt(*, public_id, user, image):
 
 
 def expire_overdue_receipts(business_id):
+    """Sweep overdue receipts for this business.
+
+    The sweep can expire appointments belonging to other customers.
+    """
     now = timezone.now()
     appointment_ids = Appointment.objects.filter(
         business_id=business_id,
@@ -250,6 +254,15 @@ def review_receipt(
                     raise ValidationError(
                         {"verified_amount": "A positive integer is required."}
                     )
+                if verified_amount < appointment.deposit_amount:
+                    raise ValidationError(
+                        {
+                            "verified_amount": (
+                                "The verified amount cannot be less than "
+                                "the appointment deposit."
+                            )
+                        }
+                    )
                 receipt.status = Receipt.Status.APPROVED
                 receipt.verified_amount = verified_amount
                 appointment.status = Appointment.Status.CONFIRMED
@@ -293,13 +306,6 @@ def review_receipt(
                 ]
             )
             log_appointment(appointment, action, actor=user, note=note)
-            if appointment.status == Appointment.Status.EXPIRED:
-                log_appointment(
-                    appointment,
-                    AppointmentLog.Action.RECEIPT_EXPIRED,
-                    actor=user,
-                    note="Receipt rejection limit reached",
-                )
 
     if started:
         raise ValidationError("Appointment has already started.")

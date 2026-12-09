@@ -28,6 +28,11 @@ class ReceiptApprovalSerializer(serializers.Serializer):
             raise serializers.ValidationError(
                 "A positive integer is required."
             )
+        appointment = self.context.get("appointment")
+        if appointment is not None and value < appointment.deposit_amount:
+            raise serializers.ValidationError(
+                "The verified amount cannot be less than the appointment deposit."
+            )
         return value
 
 

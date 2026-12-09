@@ -43,6 +43,13 @@ def cancel_appointment(appointment, by_user):
         )
         if locked.customer_id != by_user.id:
             raise CancelValidationError("این نوبت متعلق به شما نیست")
+        if (
+            appointment.status == Appointment.Status.PENDING_REVIEW
+            and locked.status != Appointment.Status.PENDING_REVIEW
+        ):
+            raise CancelValidationError(
+                "وضعیت نوبت هنگام لغو تغییر کرده است"
+            )
 
         now = timezone.now()
         if (
@@ -93,7 +100,6 @@ def cancel_appointment(appointment, by_user):
                 status=Receipt.Status.PENDING_REVIEW,
             ).update(
                 status=Receipt.Status.CANCELLED,
-                reviewed_at=now,
                 updated_at=now,
             )
             log_appointment(

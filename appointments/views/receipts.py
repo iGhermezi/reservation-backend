@@ -85,10 +85,15 @@ class BusinessReceiptReviewView(APIView):
     permission_classes = [IsAuthenticated, ReceiptReviewPermission]
 
     def post(self, request, business_pk, receipt_pk, action):
-        if not Receipt.objects.filter(
-            pk=receipt_pk,
-            appointment__business_id=business_pk,
-        ).exists():
+        receipt_reference = (
+            Receipt.objects.select_related("appointment")
+            .filter(
+                pk=receipt_pk,
+                appointment__business_id=business_pk,
+            )
+            .first()
+        )
+        if receipt_reference is None:
             raise NotFound("Receipt not found.")
         reason = ""
         if action == "reject":
@@ -97,7 +102,10 @@ class BusinessReceiptReviewView(APIView):
             reason = serializer.validated_data["reason"]
             verified_amount = None
         elif action == "approve":
-            serializer = ReceiptApprovalSerializer(data=request.data)
+            serializer = ReceiptApprovalSerializer(
+                data=request.data,
+                context={"appointment": receipt_reference.appointment},
+            )
             serializer.is_valid(raise_exception=True)
             verified_amount = serializer.validated_data["verified_amount"]
         else:
@@ -151,6 +159,10 @@ class CustomerReceiptListView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, public_id):
+        """List own receipts.
+
+        This GET can expire another customer's overdue appointment in the same business.
+        """
         appointment = get_object_or_404(
             Appointment.objects.only("id", "customer_id", "business_id"),
             public_id=public_id,
