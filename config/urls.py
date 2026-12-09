@@ -5,6 +5,12 @@ from appointments.views.cancel import CancelBookingView
 from appointments.views.reschedule import RescheduleBookingView
 from appointments.views.appointments import CreateBookingView
 from appointments.views.timeline import AppointmentTimelineView
+from appointments.views.receipts import (
+    BusinessReceiptListView,
+    BusinessReceiptReviewView,
+    CustomerReceiptUploadView,
+    ReceiptImageView,
+)
 from scheduling.views.free_slots import FreeSlotsView
 from accounts.views.auth import (
     LoginView, RefreshView, RegisterView, RequestOtpView, SetPasswordView,
@@ -63,6 +69,10 @@ urlpatterns = [
     path("api/v1/bookings/<uuid:public_id>/cancel/",CancelBookingView.as_view(),name="cancel-booking",),
     path("api/v1/bookings/<uuid:public_id>/reschedule/",RescheduleBookingView.as_view(),name="reschedule-booking",),
     path("api/v1/bookings/<uuid:public_id>/timeline/",AppointmentTimelineView.as_view(),name="appointment-timeline",),
+    path("api/v1/bookings/<uuid:public_id>/receipt/", CustomerReceiptUploadView.as_view(), name="receipt-upload"),
+    path("api/v1/receipts/<int:receipt_pk>/image/", ReceiptImageView.as_view(), name="receipt-image"),
+    path("api/v1/businesses/<int:business_pk>/receipts/", BusinessReceiptListView.as_view(), name="business-receipt-list"),
+    path("api/v1/businesses/<int:business_pk>/receipts/<int:receipt_pk>/<str:action>/", BusinessReceiptReviewView.as_view(), name="business-receipt-review"),
     path("api/v1/businesses/<int:business_pk>/services/", service_list, name="service-list"),
     path("api/v1/businesses/<int:business_pk>/services/<int:pk>/", service_detail, name="service-detail"),
     path("api/v1/businesses/<int:business_pk>/providers/", provider_list, name="provider-list"),

@@ -11,6 +11,7 @@ jsonschema==4.26.0
 jsonschema-specifications==2025.9.1
 psycopg==3.3.6
 psycopg-binary==3.3.6
+Pillow>=10.0,<13.0
 PyJWT==2.15.1
 python-decouple==3.8
 PyYAML==6.0.3

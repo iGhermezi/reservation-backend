@@ -1,7 +1,9 @@
 import uuid
 from django.conf import settings
 from django.db import models
+from django.db.models import Q
 from core.models import BaseModel
+from appointments.validators import validate_receipt_image
 
 
 class Appointment(BaseModel):
@@ -109,3 +111,49 @@ class AppointmentLog(BaseModel):
 
     def __str__(self):
         return f"{self.appointment.public_id} - {self.action}"
+
+
+class Receipt(BaseModel):
+    class Status(models.TextChoices):
+        PENDING_REVIEW = "pending_review", "در انتظار بررسی"
+        APPROVED = "approved", "تایید شده"
+        REJECTED = "rejected", "رد شده"
+
+    appointment = models.ForeignKey(
+        Appointment,
+        on_delete=models.PROTECT,
+        related_name="receipts",
+    )
+    uploader = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="uploaded_receipts",
+    )
+    file = models.ImageField(
+        upload_to="receipts/%Y/%m/",
+        validators=[validate_receipt_image],
+    )
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.PENDING_REVIEW,
+    )
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    reviewer = models.ForeignKey(
+        "businesses.Membership",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="reviewed_receipts",
+    )
+    rejection_reason = models.CharField(max_length=500, blank=True, default="")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["appointment"],
+                condition=Q(status="pending_review"),
+                name="one_pending_receipt_per_appointment",
+            )
+        ]
