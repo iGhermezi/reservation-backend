@@ -1,5 +1,7 @@
 from django.urls import reverse
 from rest_framework import serializers
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema_field
 
 from appointments.models import Receipt
 from appointments.validators import validate_receipt_image
@@ -59,6 +61,7 @@ class ReceiptSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = fields
 
+    @extend_schema_field(OpenApiTypes.URI)
     def get_image_url(self, receipt):
         url = reverse("receipt-image", kwargs={"receipt_pk": receipt.pk})
         request = self.context.get("request")

@@ -7,6 +7,13 @@ from rest_framework.exceptions import NotFound, PermissionDenied, ValidationErro
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import (
+    OpenApiParameter,
+    OpenApiResponse,
+    PolymorphicProxySerializer,
+    extend_schema,
+)
 
 from appointments.models import Appointment, Receipt
 from appointments.serializers.receipt import (
@@ -31,6 +38,21 @@ class ReceiptReviewPermission(BusinessPermission):
 class CustomerReceiptUploadView(APIView):
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(
+        request={
+            "multipart/form-data": {
+                "type": "object",
+                "properties": {
+                    "file": {
+                        "type": "string",
+                        "format": "binary",
+                    }
+                },
+                "required": ["file"],
+            }
+        },
+        responses={status.HTTP_201_CREATED: ReceiptSerializer},
+    )
     def post(self, request, public_id):
         serializer = ReceiptUploadSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -51,6 +73,26 @@ class CustomerReceiptUploadView(APIView):
 class BusinessReceiptListView(APIView):
     permission_classes = [IsAuthenticated, ReceiptReviewPermission]
 
+    @extend_schema(
+        parameters=[
+            OpenApiParameter(
+                name="status",
+                type=str,
+                location=OpenApiParameter.QUERY,
+                enum=[value for value, _label in Receipt.Status.choices] + ["all"],
+                description="Defaults to pending_review.",
+            )
+        ],
+        responses={
+            status.HTTP_200_OK: ReceiptSerializer(many=True),
+            status.HTTP_400_BAD_REQUEST: OpenApiResponse(
+                description="Invalid status filter."
+            ),
+            status.HTTP_403_FORBIDDEN: OpenApiResponse(
+                description="Receipt review permission required."
+            ),
+        },
+    )
     def get(self, request, business_pk):
         expire_overdue_receipts(business_pk)
         requested_status = request.query_params.get(
@@ -84,6 +126,25 @@ class BusinessReceiptListView(APIView):
 class BusinessReceiptReviewView(APIView):
     permission_classes = [IsAuthenticated, ReceiptReviewPermission]
 
+    @extend_schema(
+        request=PolymorphicProxySerializer(
+            component_name="ReceiptReviewRequest",
+            serializers=[ReceiptApprovalSerializer, ReceiptReviewSerializer],
+            resource_type_field_name=None,
+        ),
+        responses={
+            status.HTTP_200_OK: ReceiptSerializer,
+            status.HTTP_400_BAD_REQUEST: OpenApiResponse(
+                description="Receipt cannot be reviewed or request data is invalid."
+            ),
+            status.HTTP_403_FORBIDDEN: OpenApiResponse(
+                description="Receipt review permission required."
+            ),
+            status.HTTP_404_NOT_FOUND: OpenApiResponse(
+                description="Receipt not found."
+            ),
+        },
+    )
     def post(self, request, business_pk, receipt_pk, action):
         receipt_reference = (
             Receipt.objects.select_related("appointment")
@@ -130,6 +191,18 @@ class BusinessReceiptReviewView(APIView):
 class ReceiptImageView(APIView):
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(
+        responses={
+            (status.HTTP_200_OK, "image/jpeg"): OpenApiTypes.BINARY,
+            (status.HTTP_200_OK, "image/png"): OpenApiTypes.BINARY,
+            status.HTTP_403_FORBIDDEN: OpenApiResponse(
+                description="Receipt image permission required."
+            ),
+            status.HTTP_404_NOT_FOUND: OpenApiResponse(
+                description="Receipt or image not found."
+            ),
+        },
+    )
     def get(self, request, receipt_pk):
         receipt = get_object_or_404(
             Receipt.objects.select_related("appointment"),
@@ -158,6 +231,17 @@ class ReceiptImageView(APIView):
 class CustomerReceiptListView(APIView):
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(
+        responses={
+            status.HTTP_200_OK: ReceiptSerializer(many=True),
+            status.HTTP_403_FORBIDDEN: OpenApiResponse(
+                description="Appointment belongs to another customer."
+            ),
+            status.HTTP_404_NOT_FOUND: OpenApiResponse(
+                description="Appointment not found."
+            ),
+        },
+    )
     def get(self, request, public_id):
         """List own receipts.
 

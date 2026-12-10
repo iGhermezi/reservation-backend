@@ -6,6 +6,8 @@ from rest_framework.exceptions import APIException
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
+from drf_spectacular.utils import OpenApiResponse, extend_schema, inline_serializer
+from rest_framework import serializers
 
 from accounts.serializers.auth import (
     LoginSerializer, RegisterSerializer, RequestOtpSerializer,
@@ -23,6 +25,18 @@ class RegisterView(APIView):
     permission_classes = [AllowAny]
     throttle_classes = []
 
+    @extend_schema(
+        request=RegisterSerializer,
+        responses={
+            status.HTTP_201_CREATED: inline_serializer(
+                name="RegisterResponse",
+                fields={"detail": serializers.CharField()},
+            ),
+            status.HTTP_400_BAD_REQUEST: OpenApiResponse(
+                description="Invalid registration data or phone number already registered."
+            ),
+        },
+    )
     def post(self, request):
         ip = str(request.META.get("REMOTE_ADDR") or "unknown")
         check_and_record_request_attempt(
@@ -45,6 +59,21 @@ class RequestOtpView(APIView):
     permission_classes = [AllowAny]
     throttle_classes = []
 
+    @extend_schema(
+        request=RequestOtpSerializer,
+        responses={
+            status.HTTP_200_OK: inline_serializer(
+                name="RequestOtpResponse",
+                fields={"detail": serializers.CharField()},
+            ),
+            status.HTTP_429_TOO_MANY_REQUESTS: OpenApiResponse(
+                description="OTP request rate limit reached."
+            ),
+            status.HTTP_503_SERVICE_UNAVAILABLE: OpenApiResponse(
+                description="SMS provider unavailable."
+            ),
+        },
+    )
     def post(self, request):
         ip = str(request.META.get("REMOTE_ADDR") or "unknown")
         check_and_record_request_attempt(
@@ -70,6 +99,24 @@ class VerifyOtpView(APIView):
     permission_classes = [AllowAny]
     throttle_classes = []
 
+    @extend_schema(
+        request=VerifyOtpSerializer,
+        responses={
+            status.HTTP_200_OK: inline_serializer(
+                name="VerifyOtpResponse",
+                fields={
+                    "refresh": serializers.CharField(),
+                    "access": serializers.CharField(),
+                },
+            ),
+            status.HTTP_400_BAD_REQUEST: OpenApiResponse(
+                description="Invalid or expired OTP."
+            ),
+            status.HTTP_429_TOO_MANY_REQUESTS: OpenApiResponse(
+                description="OTP verification rate limit reached."
+            ),
+        },
+    )
     def post(self, request):
         ip = str(request.META.get("REMOTE_ADDR") or "unknown")
         check_and_record_request_attempt(
@@ -114,6 +161,18 @@ class LoginView(TokenObtainPairView):
 class SetPasswordView(APIView):
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(
+        request=SetPasswordSerializer,
+        responses={
+            status.HTTP_200_OK: inline_serializer(
+                name="SetPasswordResponse",
+                fields={"detail": serializers.CharField()},
+            ),
+            status.HTTP_400_BAD_REQUEST: OpenApiResponse(
+                description="Invalid or mismatched password."
+            ),
+        },
+    )
     def post(self, request):
         serializer = SetPasswordSerializer(
             data=request.data, context={"request": request}

@@ -43,6 +43,7 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     'rest_framework',
+    'drf_spectacular',
     'corsheaders',
     'accounts',
     'businesses',
@@ -147,6 +148,7 @@ CORS_ALLOWED_ORIGINS = ["http://localhost:5173"]
 REST_FRAMEWORK = {
     # No trusted reverse proxy is configured in this deployment.
     "NUM_PROXIES": 0,
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 20,
     "DEFAULT_AUTHENTICATION_CLASSES": [
@@ -158,4 +160,20 @@ REST_FRAMEWORK = {
         "auth-request-otp": "20/hour",
         "auth-register": "20/hour",
     },
+}
+
+SPECTACULAR_SETTINGS = {
+    "TITLE": "Reservation API",
+    "VERSION": "1.0.0",
+    "APPEND_COMPONENTS": {
+        "securitySchemes": {
+            "bearerAuth": {
+                "type": "http",
+                "scheme": "bearer",
+                "bearerFormat": "JWT",
+            }
+        }
+    },
+    "AUTHENTICATION_WHITELIST": [],
+    "SECURITY": [{"bearerAuth": []}],
 }

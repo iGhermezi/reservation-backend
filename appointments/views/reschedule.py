@@ -2,6 +2,7 @@ from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from drf_spectacular.utils import OpenApiResponse, extend_schema
 
 from appointments.models import Appointment
 from appointments.serializers.appointment import AppointmentSerializer
@@ -16,6 +17,21 @@ from appointments.services.reschedule_booking import (
 class RescheduleBookingView(APIView):
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(
+        request=RescheduleSerializer,
+        responses={
+            status.HTTP_200_OK: AppointmentSerializer,
+            status.HTTP_400_BAD_REQUEST: OpenApiResponse(
+                description="Invalid reschedule request."
+            ),
+            status.HTTP_404_NOT_FOUND: OpenApiResponse(
+                description="Appointment not found."
+            ),
+            status.HTTP_409_CONFLICT: OpenApiResponse(
+                description="The requested slot is no longer available."
+            ),
+        },
+    )
     def post(self, request, public_id):
         try:
             appointment = Appointment.objects.get(public_id=public_id)

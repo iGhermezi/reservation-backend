@@ -1,5 +1,10 @@
 from django.contrib import admin
 from django.urls import path
+from drf_spectacular.views import (
+    SpectacularAPIView,
+    SpectacularRedocView,
+    SpectacularSwaggerView,
+)
 
 from appointments.views.cancel import CancelBookingView
 from appointments.views.reschedule import RescheduleBookingView
@@ -58,6 +63,13 @@ business_detail = BusinessViewSet.as_view(
 
 
 urlpatterns = [
+    path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
+    path(
+        "api/docs/",
+        SpectacularSwaggerView.as_view(url_name="schema"),
+        name="swagger-ui",
+    ),
+    path("api/redoc/", SpectacularRedocView.as_view(url_name="schema"), name="redoc"),
     path("admin/", admin.site.urls),
     path("api/v1/free-slots/", FreeSlotsView.as_view(), name="free-slots"),
     path("api/v1/bookings/", CreateBookingView.as_view(), name="create-booking"),

@@ -1,5 +1,7 @@
+from rest_framework import serializers, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from drf_spectacular.utils import OpenApiResponse, extend_schema, inline_serializer
 
 from catalog.models import Provider, Service
 from scheduling.serializers.free_slots import FreeSlotsQuerySerializer
@@ -7,6 +9,22 @@ from scheduling.services.free_slots import get_free_slots
 
 
 class FreeSlotsView(APIView):
+    @extend_schema(
+        parameters=[FreeSlotsQuerySerializer],
+        responses={
+            status.HTTP_200_OK: inline_serializer(
+                name="FreeSlotsResponse",
+                fields={
+                    "slots": serializers.ListField(
+                        child=serializers.CharField()
+                    )
+                },
+            ),
+            status.HTTP_400_BAD_REQUEST: OpenApiResponse(
+                description="Invalid provider, service, date, or duration."
+            ),
+        },
+    )
     def get(self, request):
         serializer = FreeSlotsQuerySerializer(data=request.query_params)
         serializer.is_valid(raise_exception=True)
