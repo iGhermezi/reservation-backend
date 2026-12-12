@@ -9,6 +9,10 @@ from drf_spectacular.views import (
 from appointments.views.cancel import CancelBookingView
 from appointments.views.reschedule import RescheduleBookingView
 from appointments.views.appointments import CreateBookingView
+from appointments.views.customer_bookings import (
+    CustomerBookingDetailView,
+    CustomerBookingListView,
+)
 from appointments.views.timeline import AppointmentTimelineView
 from appointments.views.receipts import (
     BusinessReceiptListView,
@@ -55,6 +59,7 @@ addon_detail = ServiceAddonViewSet.as_view(
     {"get": "retrieve", "put": "update", "patch": "partial_update", "delete": "destroy"}
 )
 from businesses.views.business import BusinessViewSet
+from businesses.views.public import PublicBusinessPageView
 
 business_list = BusinessViewSet.as_view({"get": "list", "post": "create"})
 business_detail = BusinessViewSet.as_view(
@@ -71,8 +76,23 @@ urlpatterns = [
     ),
     path("api/redoc/", SpectacularRedocView.as_view(url_name="schema"), name="redoc"),
     path("admin/", admin.site.urls),
+    path(
+        "api/v1/public/businesses/<slug:slug>/",
+        PublicBusinessPageView.as_view(),
+        name="public-business-page",
+    ),
     path("api/v1/free-slots/", FreeSlotsView.as_view(), name="free-slots"),
     path("api/v1/bookings/", CreateBookingView.as_view(), name="create-booking"),
+    path(
+        "api/v1/bookings/mine/",
+        CustomerBookingListView.as_view(),
+        name="customer-booking-list",
+    ),
+    path(
+        "api/v1/bookings/<uuid:public_id>/",
+        CustomerBookingDetailView.as_view(),
+        name="customer-booking-detail",
+    ),
     path("api/v1/auth/register/", RegisterView.as_view(), name="register"),
     path("api/v1/auth/login/", LoginView.as_view(), name="login"),
     path("api/v1/auth/request-otp/", RequestOtpView.as_view(), name="request-otp"),

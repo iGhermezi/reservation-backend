@@ -1,6 +1,13 @@
 from django.test import TestCase
+from rest_framework.test import APITestCase
 
 from businesses.models import Business
+from catalog.models import (
+    CustomFieldDefinition,
+    Provider,
+    Service,
+    ServiceAddon,
+)
 
 
 class BusinessSlugTests(TestCase):
@@ -23,3 +30,115 @@ class BusinessSlugTests(TestCase):
         self.business.refresh_from_db()
         self.assertEqual(self.business.name, "Updated Business")
         self.assertEqual(self.business.slug, "test-business")
+
+
+class PublicBusinessPageTests(APITestCase):
+    def setUp(self):
+        self.business = Business.objects.create(
+            name="Public clinic",
+            slug="public-clinic",
+            description="A public description",
+            city="Kerman",
+            is_active=True,
+        )
+        self.provider = Provider.objects.create(
+            business=self.business,
+            display_name="Active provider",
+            specialty="General",
+        )
+        self.inactive_provider = Provider.objects.create(
+            business=self.business,
+            display_name="Inactive provider",
+            specialty="Hidden",
+            is_active=False,
+        )
+        self.service = Service.objects.create(
+            business=self.business,
+            name="Active service",
+            description="Visible service",
+            price=500000,
+            duration_type=Service.DurationType.FIXED,
+            duration_minutes=20,
+            deposit_amount=100000,
+            capacity=1,
+            is_active=True,
+        )
+        self.service.providers.add(self.provider, self.inactive_provider)
+        self.inactive_service = Service.objects.create(
+            business=self.business,
+            name="Inactive service",
+            price=200000,
+            duration_type=Service.DurationType.FIXED,
+            duration_minutes=30,
+            is_active=False,
+        )
+        self.inactive_service.providers.add(self.provider)
+        CustomFieldDefinition.objects.create(
+            service=self.service,
+            key="symptoms",
+            label="Symptoms",
+            field_type=CustomFieldDefinition.FieldType.TEXT,
+            is_required=False,
+        )
+        ServiceAddon.objects.create(
+            service=self.service,
+            name="Active add-on",
+            price=50000,
+            is_active=True,
+        )
+        ServiceAddon.objects.create(
+            service=self.service,
+            name="Inactive add-on",
+            price=25000,
+            is_active=False,
+        )
+
+    def test_public_page_is_available_without_login_and_hides_inactive_items(self):
+        response = self.client.get(
+            f"/api/v1/public/businesses/{self.business.slug}/"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.data["business"],
+            {
+                "id": self.business.pk,
+                "name": self.business.name,
+                "slug": self.business.slug,
+                "description": self.business.description,
+                "city": self.business.city,
+            },
+        )
+        self.assertEqual(len(response.data["services"]), 1)
+        service = response.data["services"][0]
+        self.assertEqual(service["name"], "Active service")
+        self.assertEqual(service["provider_ids"], [self.provider.pk])
+        self.assertEqual(
+            [field["key"] for field in service["custom_fields"]],
+            ["symptoms"],
+        )
+        self.assertEqual(
+            [addon["name"] for addon in service["addons"]],
+            ["Active add-on"],
+        )
+        self.assertEqual(
+            [provider["display_name"] for provider in response.data["providers"]],
+            ["Active provider"],
+        )
+        self.assertNotIn("is_active", response.data["business"])
+        self.assertNotIn("memberships", response.data["business"])
+
+    def test_inactive_business_is_not_public(self):
+        self.business.is_active = False
+        self.business.save(update_fields=["is_active"])
+
+        response = self.client.get(
+            f"/api/v1/public/businesses/{self.business.slug}/"
+        )
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_unknown_business_slug_returns_not_found(self):
+        response = self.client.get("/api/v1/public/businesses/unknown-clinic/")
+
+        self.assertEqual(response.status_code, 404)

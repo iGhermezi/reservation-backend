@@ -78,11 +78,13 @@ class FreeSlotsTests(TestCase):
             datetime.combine(timezone.localdate(), time(9, 45))
         )
         weekday = (fixed_now.date().weekday() + 2) % 7
-        WorkingHour.objects.create(
+        WorkingHour.objects.update_or_create(
             provider=self.provider,
             weekday=weekday,
-            start_time=time(9, 0),
-            end_time=time(12, 0),
+            defaults={
+                "start_time": time(9, 0),
+                "end_time": time(12, 0),
+            },
         )
 
         with patch("scheduling.services.free_slots.timezone.now", return_value=fixed_now):

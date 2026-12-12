@@ -1,5 +1,6 @@
 from datetime import datetime, time, timedelta
 from decimal import Decimal
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
@@ -26,6 +27,7 @@ from appointments.services.reschedule_booking import (
 )
 from businesses.models import Business
 from catalog.models import CustomFieldDefinition, Provider, Service, ServiceAddon, WorkingHour
+from scheduling.services.free_slots import get_free_slots
 
 User = get_user_model()
 
@@ -187,13 +189,11 @@ class BookingCompleteTests(TestCase):
 
     def test_reschedule_too_close_to_new_start_fails(self):
         appt = self.make_booking()
-        soon_local = timezone.localtime(timezone.now() + timedelta(hours=3))
-        minute = ((soon_local.minute + 29) // 30) * 30
-        soon_local = soon_local.replace(minute=0, second=0, microsecond=0) + timedelta(
-            hours=minute // 60,
-            minutes=minute % 60,
+        fixed_now = timezone.make_aware(
+            datetime.combine(self.saturday.date(), time(2, 0)),
+            timezone.get_current_timezone(),
         )
-        soon = soon_local
+        soon = fixed_now.replace(hour=4)
         weekday = (soon.date().weekday() + 2) % 7
         WorkingHour.objects.create(
             provider=self.provider,
@@ -201,8 +201,22 @@ class BookingCompleteTests(TestCase):
             start_time=soon.time(),
             end_time=(soon + timedelta(minutes=30)).time(),
         )
-        with self.assertRaises(RescheduleValidationError):
-            reschedule_appointment(appt, by_user=self.user, new_start_at=soon)
+        with patch(
+            "appointments.services.reschedule_booking.timezone.now",
+            return_value=fixed_now,
+        ):
+            free_slots = get_free_slots(
+                self.provider,
+                self.service,
+                soon.date(),
+            )
+            self.assertIn(soon.time(), free_slots)
+            with self.assertRaises(RescheduleValidationError):
+                reschedule_appointment(
+                    appt,
+                    by_user=self.user,
+                    new_start_at=soon,
+                )
 
     # --- لاگ و تایم‌لاین ---
 
