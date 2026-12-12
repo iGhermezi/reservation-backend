@@ -355,6 +355,27 @@ paths:
           description: Invalid booking details.
         '409':
           description: The requested slot is no longer available.
+  /api/v1/bookings/{public_id}/:
+    get:
+      operationId: v1_bookings_retrieve
+      parameters:
+      - in: path
+        name: public_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - v1
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerBooking'
+          description: ''
   /api/v1/bookings/{public_id}/cancel/:
     post:
       operationId: v1_bookings_cancel_create
@@ -507,6 +528,27 @@ paths:
           description: ''
         '404':
           description: Appointment not found.
+  /api/v1/bookings/mine/:
+    get:
+      operationId: v1_bookings_mine_list
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      tags:
+      - v1
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedCustomerBookingList'
+          description: ''
   /api/v1/businesses/:
     get:
       operationId: v1_businesses_list
@@ -1931,6 +1973,23 @@ paths:
           description: ''
         '400':
           description: Invalid provider, service, date, or duration.
+  /api/v1/public/businesses/{slug}/:
+    get:
+      operationId: v1_public_businesses_retrieve
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - v1
+      security:
+      - bearerAuth: []
+      - {}
+      responses:
+        '200':
+          description: No response body
   /api/v1/receipts/{receipt_pk}/image/:
     get:
       operationId: v1_receipts_image_retrieve
@@ -2024,7 +2083,7 @@ components:
           readOnly: true
         status:
           allOf:
-          - $ref: '#/components/schemas/AppointmentStatusEnum'
+          - $ref: '#/components/schemas/StatusB41Enum'
           readOnly: true
         occupies_until:
           type: string
@@ -2078,26 +2137,6 @@ components:
       required:
       - action
       - actor_name
-    AppointmentStatusEnum:
-      enum:
-      - held
-      - pending_review
-      - awaiting_reupload
-      - confirmed
-      - cancelled
-      - expired
-      - completed
-      - no_show
-      type: string
-      description: |-
-        * `held` - نگه داشته شده
-        * `pending_review` - در انتظار بررسی
-        * `awaiting_reupload` - در انتظار اصلاح رسید
-        * `confirmed` - تایید شده
-        * `cancelled` - لغو شده
-        * `expired` - منقضی شده
-        * `completed` - تکمیل شده
-        * `no_show` - عدم حضور
     Business:
       type: object
       properties:
@@ -2173,6 +2212,66 @@ components:
       - id
       - key
       - label
+    CustomerBooking:
+      type: object
+      properties:
+        public_id:
+          type: string
+          format: uuid
+          readOnly: true
+        business_name:
+          type: string
+          readOnly: true
+        service_name:
+          type: string
+          readOnly: true
+        provider_display_name:
+          type: string
+          readOnly: true
+        status:
+          $ref: '#/components/schemas/StatusB41Enum'
+        start_at:
+          type: string
+          format: date-time
+        end_at:
+          type: string
+          format: date-time
+        duration_minutes:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        price_final:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,0})?$
+        deposit_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,0})?$
+        refund_amount:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+        refund_rate:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - business_name
+      - deposit_amount
+      - duration_minutes
+      - end_at
+      - price_final
+      - provider_display_name
+      - public_id
+      - service_name
+      - start_at
     DurationTypeEnum:
       enum:
       - fixed
@@ -2260,6 +2359,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/CustomFieldDefinition'
+    PaginatedCustomerBookingList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/CustomerBooking'
     PaginatedProviderList:
       type: object
       required:
@@ -2779,6 +2901,26 @@ components:
           type: string
       required:
       - detail
+    StatusB41Enum:
+      enum:
+      - held
+      - pending_review
+      - awaiting_reupload
+      - confirmed
+      - cancelled
+      - expired
+      - completed
+      - no_show
+      type: string
+      description: |-
+        * `held` - نگه داشته شده
+        * `pending_review` - در انتظار بررسی
+        * `awaiting_reupload` - در انتظار اصلاح رسید
+        * `confirmed` - تایید شده
+        * `cancelled` - لغو شده
+        * `expired` - منقضی شده
+        * `completed` - تکمیل شده
+        * `no_show` - عدم حضور
     TimeOff:
       type: object
       properties:
