@@ -7,11 +7,12 @@ from rest_framework.views import APIView
 from businesses.models import Business
 from businesses.serializers import PublicBusinessPageSerializer
 from catalog.models import Provider, Service, ServiceAddon
-
+from drf_spectacular.utils import extend_schema
 
 class PublicBusinessPageView(APIView):
     permission_classes = [AllowAny]
 
+    @extend_schema(responses=PublicBusinessPageSerializer)
     def get(self, request, slug):
         active_service_queryset = (
             Service.objects.filter(is_active=True)

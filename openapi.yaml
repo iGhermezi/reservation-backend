@@ -1989,7 +1989,11 @@ paths:
       - {}
       responses:
         '200':
-          description: No response body
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicBusinessPage'
+          description: ''
   /api/v1/receipts/{receipt_pk}/image/:
     get:
       operationId: v1_receipts_image_retrieve
@@ -2677,6 +2681,171 @@ components:
       required:
       - display_name
       - id
+    PublicBusiness:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          maxLength: 100
+        slug:
+          type: string
+          maxLength: 100
+          pattern: ^[-a-zA-Z0-9_]+$
+        description:
+          type: string
+        city:
+          type: string
+          maxLength: 100
+      required:
+      - city
+      - id
+      - name
+      - slug
+    PublicBusinessPage:
+      type: object
+      properties:
+        business:
+          $ref: '#/components/schemas/PublicBusiness'
+        services:
+          type: array
+          items:
+            $ref: '#/components/schemas/PublicService'
+        providers:
+          type: array
+          items:
+            $ref: '#/components/schemas/PublicProvider'
+      required:
+      - business
+      - providers
+      - services
+    PublicCustomField:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        key:
+          type: string
+          maxLength: 50
+          pattern: ^[-a-zA-Z0-9_]+$
+        label:
+          type: string
+          maxLength: 100
+        field_type:
+          $ref: '#/components/schemas/FieldTypeEnum'
+        is_required:
+          type: boolean
+        choices: {}
+        unit_price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,0})?$
+          nullable: true
+      required:
+      - id
+      - key
+      - label
+    PublicProvider:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        display_name:
+          type: string
+          maxLength: 100
+        specialty:
+          type: string
+          maxLength: 100
+      required:
+      - display_name
+      - id
+    PublicService:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          maxLength: 100
+        description:
+          type: string
+        price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,0})?$
+        duration_type:
+          $ref: '#/components/schemas/DurationTypeEnum'
+        duration_minutes:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          nullable: true
+        min_minutes:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          nullable: true
+        max_minutes:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          nullable: true
+        step_minutes:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          nullable: true
+        deposit_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,0})?$
+          nullable: true
+        capacity:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        provider_ids:
+          type: string
+          readOnly: true
+        custom_fields:
+          type: array
+          items:
+            $ref: '#/components/schemas/PublicCustomField'
+          readOnly: true
+        addons:
+          type: array
+          items:
+            $ref: '#/components/schemas/PublicServiceAddon'
+          readOnly: true
+      required:
+      - addons
+      - custom_fields
+      - id
+      - name
+      - price
+      - provider_ids
+    PublicServiceAddon:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          maxLength: 100
+        price:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,0})?$
+      required:
+      - id
+      - name
+      - price
     Receipt:
       type: object
       properties:
