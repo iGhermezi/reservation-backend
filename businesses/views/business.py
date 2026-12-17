@@ -41,6 +41,9 @@ class BusinessViewSet(ModelViewSet):
     serializer_class = BusinessSerializer
     permission_classes = [IsAuthenticated, BusinessOwnerPermission]
 
+    def get_serializer_class(self):
+        return BusinessSerializer
+
     def get_queryset(self):
         return Business.objects.filter(
             memberships__user=self.request.user,
@@ -62,6 +65,12 @@ class BusinessViewSet(ModelViewSet):
             raise ValidationError({"slug": "این نامک قبلا استفاده شده است"}) from exc
 
     def perform_update(self, serializer):
+        old_files = {
+            field: getattr(serializer.instance, field).name
+            if getattr(serializer.instance, field)
+            else None
+            for field in ("banner", "avatar", "owner_photo")
+        }
         was_active = serializer.instance.is_active
         if was_active and serializer.validated_data.get("is_active") is False:
             serializer.save(
@@ -84,6 +93,12 @@ class BusinessViewSet(ModelViewSet):
             )
         else:
             serializer.save()
+        for field, old_name in old_files.items():
+            new_file = getattr(serializer.instance, field)
+            new_name = new_file.name if new_file else None
+            if old_name and old_name != new_name:
+                storage = new_file.storage if new_file else serializer.instance._meta.get_field(field).storage
+                transaction.on_commit(lambda name=old_name, store=storage: store.delete(name))
 
     def perform_destroy(self, instance):
         instance.is_active = False

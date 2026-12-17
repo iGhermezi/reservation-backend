@@ -4,7 +4,13 @@ from django.db import models
 from django.db.models import Q, UniqueConstraint
 
 from core.models import BaseModel
-from businesses.validators import validate_business_image
+from businesses.validators import (
+    business_avatar_upload_to,
+    business_banner_upload_to,
+    business_gallery_upload_to,
+    business_owner_photo_upload_to,
+    validate_business_image,
+)
 
 
 class Business(BaseModel):
@@ -61,17 +67,17 @@ class Business(BaseModel):
     contacts = models.JSONField(default=dict, blank=True)
     owner_profile = models.JSONField(default=dict, blank=True)
     banner = models.ImageField(
-        upload_to="businesses/banners/",
+        upload_to=business_banner_upload_to,
         null=True,
         blank=True,
     )
     avatar = models.ImageField(
-        upload_to="businesses/avatars/",
+        upload_to=business_avatar_upload_to,
         null=True,
         blank=True,
     )
     owner_photo = models.ImageField(
-        upload_to="businesses/owners/",
+        upload_to=business_owner_photo_upload_to,
         null=True,
         blank=True,
     )
@@ -109,7 +115,7 @@ class BusinessImage(BaseModel):
         related_name="gallery_images",
     )
     image = models.ImageField(
-        upload_to="businesses/gallery/",
+        upload_to=business_gallery_upload_to,
         validators=[validate_business_image],
     )
     sort_order = models.PositiveIntegerField(default=0)

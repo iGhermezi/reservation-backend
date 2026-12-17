@@ -2,17 +2,26 @@ import re
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.validators import EmailValidator, URLValidator
+from django.conf import settings
 from rest_framework import serializers
 
-from businesses.models import Business, BusinessImage
-from businesses.validators import MAX_BUSINESS_IMAGE_SIZE_BYTES
+from businesses.models import Business, BusinessImage, Membership
+from businesses.validators import (
+    MAX_BUSINESS_IMAGE_SIZE_BYTES,
+    sanitize_business_image,
+)
 from catalog.models import CustomFieldDefinition, Provider, Service, ServiceAddon
 from drf_spectacular.utils import extend_schema_field
 
 
+def unsafe_url_value(value):
+    normalized = value.strip().lower()
+    return normalized.startswith("javascript:") or normalized.startswith("data:")
+
+
 class PublicBusinessSerializer(serializers.ModelSerializer):
-    banner = serializers.ImageField(read_only=True, allow_null=True)
-    avatar = serializers.ImageField(read_only=True, allow_null=True)
+    banner = serializers.SerializerMethodField()
+    avatar = serializers.SerializerMethodField()
     owner_photo = serializers.SerializerMethodField()
     gallery_images = serializers.SerializerMethodField()
     owner_profile = serializers.SerializerMethodField()
@@ -43,21 +52,39 @@ class PublicBusinessSerializer(serializers.ModelSerializer):
             "owner_photo",
         ]
 
-    @extend_schema_field(serializers.ListField(child=serializers.URLField()))
+    @extend_schema_field(serializers.ListField(child=serializers.CharField()))
     def get_gallery_images(self, business):
-        request = self.context.get("request")
-        urls = []
-        for gallery_image in business.gallery_images.all():
-            url = gallery_image.image.url
-            urls.append(request.build_absolute_uri(url) if request else url)
-        return urls
+        return [
+            f"{settings.MEDIA_URL}{gallery_image.image.name}"
+            for gallery_image in business.gallery_images.all()
+        ]
+
+    @extend_schema_field(serializers.CharField(allow_null=True))
+    def get_banner(self, business):
+        return f"{settings.MEDIA_URL}{business.banner.name}" if business.banner else None
+
+    @extend_schema_field(serializers.CharField(allow_null=True))
+    def get_avatar(self, business):
+        return f"{settings.MEDIA_URL}{business.avatar.name}" if business.avatar else None
 
     @extend_schema_field(serializers.DictField(child=serializers.CharField()))
     def get_contacts(self, business):
+        contacts = business.contacts if isinstance(business.contacts, dict) else {}
+        allowed_keys = {
+            "phone",
+            "whatsapp",
+            "telegram",
+            "instagram",
+            "website",
+            "email",
+        }
         return {
             key: value
-            for key, value in business.contacts.items()
-            if isinstance(value, str) and value.strip()
+            for key, value in contacts.items()
+            if key in allowed_keys
+            and isinstance(value, str)
+            and value.strip()
+            and not unsafe_url_value(value)
         }
 
     @extend_schema_field(serializers.DictField(child=serializers.CharField()))
@@ -71,23 +98,27 @@ class PublicBusinessSerializer(serializers.ModelSerializer):
             "phone",
             "email",
         }
+        owner_profile = (
+            business.owner_profile
+            if isinstance(business.owner_profile, dict)
+            else {}
+        )
         return {
             key: details["v"]
-            for key, details in business.owner_profile.items()
+            for key, details in owner_profile.items()
             if key in allowed_keys
             and isinstance(details, dict)
             and details.get("on") is True
             and isinstance(details.get("v"), str)
             and details["v"].strip()
+            and not unsafe_url_value(details["v"])
         }
 
-    @extend_schema_field(serializers.URLField(allow_null=True))
+    @extend_schema_field(serializers.CharField(allow_null=True))
     def get_owner_photo(self, business):
         if not business.owner_photo_visible or not business.owner_photo:
             return None
-        url = business.owner_photo.url
-        request = self.context.get("request")
-        return request.build_absolute_uri(url) if request else url
+        return f"{settings.MEDIA_URL}{business.owner_photo.name}"
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
@@ -191,10 +222,11 @@ class BusinessImageSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 "Business images must be no larger than 5 MB."
             )
-        return value
+        return sanitize_business_image(value)
 
 
 class BusinessSerializer(serializers.ModelSerializer):
+    is_active = serializers.BooleanField(required=False, default=True)
     description = serializers.CharField(
         required=False,
         allow_blank=True,
@@ -227,6 +259,7 @@ class BusinessSerializer(serializers.ModelSerializer):
     banner = serializers.ImageField(required=False, allow_null=True)
     avatar = serializers.ImageField(required=False, allow_null=True)
     owner_photo = serializers.ImageField(required=False, allow_null=True)
+    address = serializers.CharField(required=False, allow_blank=True, max_length=500)
 
     class Meta:
         model = Business
@@ -262,6 +295,28 @@ class BusinessSerializer(serializers.ModelSerializer):
             )
         return value
 
+    def validate_banner(self, value):
+        if value is None:
+            return value
+        return sanitize_business_image(value)
+
+    def validate_avatar(self, value):
+        if value is None:
+            return value
+        return sanitize_business_image(value)
+
+    def validate_owner_photo(self, value):
+        if value is None:
+            return value
+        return sanitize_business_image(value)
+
+    def validate_address(self, value):
+        if unsafe_url_value(value):
+            raise serializers.ValidationError(
+                "Unsafe URL values are not allowed."
+            )
+        return value
+
     def validate_contacts(self, value):
         allowed_keys = {
             "phone",
@@ -283,12 +338,43 @@ class BusinessSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError(
                     {key: "Contact values must be strings."}
                 )
+            if unsafe_url_value(contact):
+                raise serializers.ValidationError(
+                    {key: "Unsafe URL values are not allowed."}
+                )
+            limits = {
+                "phone": 20,
+                "whatsapp": 20,
+                "telegram": 64,
+                "instagram": 64,
+                "website": 200,
+                "email": 254,
+            }
+            if len(contact) > limits[key]:
+                raise serializers.ValidationError(
+                    {key: f"Maximum length is {limits[key]} characters."}
+                )
+            if key in {"phone", "whatsapp"} and contact:
+                if re.fullmatch(r"[0-9+ \-]+", contact) is None:
+                    raise serializers.ValidationError(
+                        {key: "Use only digits, +, spaces and dashes."}
+                    )
+            if key in {"telegram", "instagram"} and contact:
+                handle = contact.lstrip("@")
+                if re.fullmatch(r"[A-Za-z0-9_.]+", handle) is None:
+                    raise serializers.ValidationError(
+                        {key: "Use letters, digits, underscore and dot."}
+                    )
             if key == "email" and contact:
                 try:
                     EmailValidator()(contact)
                 except DjangoValidationError as exc:
                     raise serializers.ValidationError({key: exc.messages}) from exc
             if key == "website" and contact:
+                if not contact.startswith("https://"):
+                    raise serializers.ValidationError(
+                        {key: "Website must use HTTPS."}
+                    )
                 try:
                     URLValidator()(contact)
                 except DjangoValidationError as exc:
@@ -322,6 +408,28 @@ class BusinessSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError(
                     {key: 'Each entry must contain exactly {"on": bool, "v": str}.'}
                 )
+            if unsafe_url_value(details["v"]):
+                raise serializers.ValidationError(
+                    {key: "Unsafe URL values are not allowed."}
+                )
+            limits = {
+                "name": 100,
+                "bio": 1000,
+                "edu": 200,
+                "exp": 200,
+                "license": 200,
+                "phone": 20,
+                "email": 254,
+            }
+            if len(details["v"]) > limits[key]:
+                raise serializers.ValidationError(
+                    {key: {"v": f"Maximum length is {limits[key]} characters."}}
+                )
+            if key == "phone" and details["v"]:
+                if re.fullmatch(r"[0-9+ \-]+", details["v"]) is None:
+                    raise serializers.ValidationError(
+                        {key: {"v": "Use only digits, +, spaces and dashes."}}
+                    )
             if key == "email" and details["v"]:
                 try:
                     EmailValidator()(details["v"])
@@ -377,3 +485,49 @@ class BusinessSerializer(serializers.ModelSerializer):
                 {"longitude": "Longitude must be between -180 and 180."}
             )
         return attrs
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        view = self.context.get("view")
+        request = self.context.get("request")
+        if view is not None and getattr(view, "action", None) == "list":
+            is_owner = Membership.objects.filter(
+                user=request.user,
+                business=instance,
+                role=Membership.Role.OWNER,
+                is_active=True,
+            ).exists()
+            if not is_owner:
+                return {
+                    key: data[key]
+                    for key in (
+                        "id",
+                        "name",
+                        "slug",
+                        "city",
+                        "is_active",
+                        "category",
+                        "theme_color",
+                        "avatar",
+                    )
+                }
+        return data
+
+
+class LimitedBusinessSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Business
+        fields = [
+            "id",
+            "name",
+            "slug",
+            "city",
+            "is_active",
+            "category",
+            "theme_color",
+            "avatar",
+        ]
+        read_only_fields = ["id", "name", "slug", "city", "is_active", "category", "theme_color", "avatar"]
+
+    def to_representation(self, instance):
+        return super().to_representation(instance)

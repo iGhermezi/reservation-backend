@@ -2256,6 +2256,7 @@ components:
           maxLength: 100
         is_active:
           type: boolean
+          default: true
         category:
           oneOf:
           - $ref: '#/components/schemas/CategoryEnum'
@@ -2274,6 +2275,7 @@ components:
           maxLength: 100
         address:
           type: string
+          maxLength: 500
         latitude:
           type: string
           format: decimal
@@ -2716,6 +2718,7 @@ components:
           maxLength: 100
         is_active:
           type: boolean
+          default: true
         category:
           oneOf:
           - $ref: '#/components/schemas/CategoryEnum'
@@ -2734,6 +2737,7 @@ components:
           maxLength: 100
         address:
           type: string
+          maxLength: 500
         latitude:
           type: string
           format: decimal
@@ -2972,19 +2976,16 @@ components:
           nullable: true
         banner:
           type: string
-          format: uri
           nullable: true
           readOnly: true
         avatar:
           type: string
-          format: uri
           nullable: true
           readOnly: true
         gallery_images:
           type: array
           items:
             type: string
-            format: uri
           readOnly: true
         contacts:
           type: object
@@ -2998,7 +2999,6 @@ components:
           readOnly: true
         owner_photo:
           type: string
-          format: uri
           nullable: true
           readOnly: true
       required:
