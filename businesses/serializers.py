@@ -244,10 +244,17 @@ class UpdatePreservingBooleanField(serializers.BooleanField):
 class BusinessSerializer(serializers.ModelSerializer):
     is_active = UpdatePreservingBooleanField(required=False, default=True)
     theme_color = serializers.CharField(required=False)
-    category = serializers.CharField(required=False)
+    category = serializers.ChoiceField(
+        choices=Business.Category.choices,
+        required=False,
+        allow_blank=True,
+    )
     city = serializers.CharField(required=False, allow_blank=True)
     province = serializers.CharField(required=False, allow_blank=True)
-    service_mode = serializers.CharField(required=False)
+    service_mode = serializers.ChoiceField(
+        choices=Business.ServiceMode.choices,
+        required=False,
+    )
     owner_photo_visible = UpdatePreservingBooleanField(required=False)
     description = serializers.CharField(
         required=False,

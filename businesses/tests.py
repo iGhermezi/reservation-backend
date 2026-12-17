@@ -476,6 +476,51 @@ class BusinessProfileRoundTests(APITestCase):
         self.assertNotIn("latitude", public.data["business"])
         self.assertNotIn("longitude", public.data["business"])
 
+    def test_category_and_service_mode_choices_validation(self):
+        self.client.force_authenticate(self.owner)
+        url = f"/api/v1/businesses/{self.business.pk}/"
+
+        response = self.client.patch(
+            url,
+            {"category": "banana"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+
+        response = self.client.patch(
+            url,
+            {"service_mode": "banana"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+
+        response = self.client.patch(
+            url,
+            {"category": "beauty", "service_mode": "both"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.business.refresh_from_db()
+        self.assertEqual(self.business.category, "beauty")
+        self.assertEqual(self.business.service_mode, "both")
+
+    def test_put_omitting_category_and_service_mode_preserves_them(self):
+        self.business.category = "garage"
+        self.business.service_mode = "remote"
+        self.business.save(update_fields=["category", "service_mode"])
+        self.client.force_authenticate(self.owner)
+
+        response = self.client.put(
+            f"/api/v1/businesses/{self.business.pk}/",
+            {"name": self.business.name, "slug": self.business.slug},
+            format="multipart",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.business.refresh_from_db()
+        self.assertEqual(self.business.category, "garage")
+        self.assertEqual(self.business.service_mode, "remote")
+
     def test_declared_oversized_png_is_rejected(self):
         png_header = (
             b"\x89PNG\r\n\x1a\n"
