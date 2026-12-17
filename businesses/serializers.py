@@ -249,8 +249,8 @@ class BusinessSerializer(serializers.ModelSerializer):
         required=False,
         allow_blank=True,
     )
-    city = serializers.CharField(required=False, allow_blank=True)
-    province = serializers.CharField(required=False, allow_blank=True)
+    city = serializers.CharField(required=False, allow_blank=True, max_length=100)
+    province = serializers.CharField(required=False, allow_blank=True, max_length=100)
     service_mode = serializers.ChoiceField(
         choices=Business.ServiceMode.choices,
         required=False,

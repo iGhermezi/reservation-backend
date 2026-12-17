@@ -521,6 +521,34 @@ class BusinessProfileRoundTests(APITestCase):
         self.assertEqual(self.business.category, "garage")
         self.assertEqual(self.business.service_mode, "remote")
 
+    def test_city_and_province_max_length_validation(self):
+        self.client.force_authenticate(self.owner)
+        url = f"/api/v1/businesses/{self.business.pk}/"
+
+        response = self.client.patch(
+            url,
+            {"city": "x" * 101},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+
+        response = self.client.patch(
+            url,
+            {"province": "x" * 101},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+
+        response = self.client.patch(
+            url,
+            {"city": "x" * 100, "province": "y" * 100},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.business.refresh_from_db()
+        self.assertEqual(self.business.city, "x" * 100)
+        self.assertEqual(self.business.province, "y" * 100)
+
     def test_declared_oversized_png_is_rejected(self):
         png_header = (
             b"\x89PNG\r\n\x1a\n"
