@@ -4,7 +4,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from businesses.models import Business
+from businesses.models import Business, BusinessImage
 from businesses.serializers import PublicBusinessPageSerializer
 from catalog.models import Provider, Service, ServiceAddon
 from drf_spectacular.utils import extend_schema
@@ -43,6 +43,10 @@ class PublicBusinessPageView(APIView):
                     queryset=Provider.objects.filter(is_active=True),
                     to_attr="active_providers",
                 ),
+                Prefetch(
+                    "gallery_images",
+                    queryset=BusinessImage.objects.order_by("sort_order", "id"),
+                ),
             ),
             slug=slug,
         )
@@ -51,4 +55,9 @@ class PublicBusinessPageView(APIView):
             "services": business.active_services,
             "providers": business.active_providers,
         }
-        return Response(PublicBusinessPageSerializer(data).data)
+        return Response(
+            PublicBusinessPageSerializer(
+                data,
+                context={"request": request},
+            ).data
+        )

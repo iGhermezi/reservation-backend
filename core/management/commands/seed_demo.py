@@ -225,6 +225,26 @@ class Command(BaseCommand):
                 "name": name,
                 "city": city,
                 "description": description,
+                "category": (
+                    Business.Category.OTHER
+                    if slug == "demo-music"
+                    else Business.Category.CLINIC
+                ),
+                "category_other": (
+                    "آموزشگاه موسیقی" if slug == "demo-music" else ""
+                ),
+                "theme_color": "#e8b04b",
+                "short_description": (
+                    "آموزش موسیقی در کلاس‌های گروهی و خصوصی"
+                    if slug == "demo-music"
+                    else "ارائه خدمات پزشکی و مشاوره تخصصی"
+                ),
+                "province": "کرمان",
+                "contacts": (
+                    {"phone": "+989120000001"}
+                    if slug == "demo-clinic"
+                    else {"phone": "+989120000004"}
+                ),
                 "is_active": True,
                 "deactivated_by": None,
                 "deactivated_reason": "",

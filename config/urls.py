@@ -59,6 +59,8 @@ addon_detail = ServiceAddonViewSet.as_view(
     {"get": "retrieve", "put": "update", "patch": "partial_update", "delete": "destroy"}
 )
 from businesses.views.business import BusinessViewSet
+from businesses.views.categories import BusinessCategoryListView
+from businesses.views.gallery import BusinessGalleryImageView, BusinessGalleryView
 from businesses.views.public import PublicBusinessPageView
 
 business_list = BusinessViewSet.as_view({"get": "list", "post": "create"})
@@ -80,6 +82,11 @@ urlpatterns = [
         "api/v1/public/businesses/<slug:slug>/",
         PublicBusinessPageView.as_view(),
         name="public-business-page",
+    ),
+    path(
+        "api/v1/business-categories/",
+        BusinessCategoryListView.as_view(),
+        name="business-categories",
     ),
     path("api/v1/free-slots/", FreeSlotsView.as_view(), name="free-slots"),
     path("api/v1/bookings/", CreateBookingView.as_view(), name="create-booking"),
@@ -120,5 +127,15 @@ urlpatterns = [
     path("api/v1/businesses/<int:business_pk>/services/<int:service_pk>/addons/", addon_list, name="addon-list"),
     path("api/v1/businesses/<int:business_pk>/services/<int:service_pk>/addons/<int:pk>/", addon_detail, name="addon-detail"),
     path("api/v1/businesses/", business_list, name="business-list"),
+    path(
+        "api/v1/businesses/<int:business_pk>/gallery/",
+        BusinessGalleryView.as_view(),
+        name="business-gallery",
+    ),
+    path(
+        "api/v1/businesses/<int:business_pk>/gallery/<int:pk>/",
+        BusinessGalleryImageView.as_view(),
+        name="business-gallery-image",
+    ),
     path("api/v1/businesses/<int:pk>/", business_detail, name="business-detail"),  
 ]
