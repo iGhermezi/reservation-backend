@@ -107,6 +107,20 @@ class PublicBusinessPageTests(APITestCase):
                 "slug": self.business.slug,
                 "description": self.business.description,
                 "city": self.business.city,
+                "category": "",
+                "category_other": "",
+                "theme_color": "#e8b04b",
+                "short_description": "",
+                "province": "",
+                "address": "",
+                "latitude": None,
+                "longitude": None,
+                "service_mode": "onsite",
+                "contacts": {},
+                "owner_profile": {},
+                "banner": None,
+                "avatar": None,
+                "gallery_images": [],
             },
         )
         self.assertEqual(len(response.data["services"]), 1)
@@ -127,6 +141,7 @@ class PublicBusinessPageTests(APITestCase):
         )
         self.assertNotIn("is_active", response.data["business"])
         self.assertNotIn("memberships", response.data["business"])
+        self.assertNotIn("owner_photo", response.data["business"])
 
     def test_inactive_business_is_not_public(self):
         self.business.is_active = False
