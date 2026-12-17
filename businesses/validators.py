@@ -4,7 +4,15 @@ from uuid import uuid4
 
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
-from PIL import Image, UnidentifiedImageError
+from PIL import (
+    Image,
+    ImageOps,
+    UnidentifiedImageError,
+)
+from PIL import Image as PILImage
+DecompressionBombError = PILImage.DecompressionBombError
+DecompressionBombWarning = PILImage.DecompressionBombWarning
+import warnings
 
 
 MAX_BUSINESS_IMAGE_SIZE_BYTES = 5 * 1024 * 1024
@@ -13,6 +21,8 @@ ALLOWED_BUSINESS_IMAGE_FORMATS = {
     "PNG": {".png"},
     "WEBP": {".webp"},
 }
+MAX_BUSINESS_IMAGE_PIXELS = 25_000_000
+MAX_BUSINESS_IMAGE_DIMENSION = 8000
 
 
 def business_image_upload_to(instance, filename):
@@ -47,10 +57,21 @@ def validate_business_image(upload):
 
     extension = Path(upload.name).suffix.lower()
     try:
-        image = Image.open(upload)
-        image_format = image.format
-        image.verify()
-    except (UnidentifiedImageError, OSError, ValueError) as exc:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", DecompressionBombWarning)
+            image = Image.open(upload)
+            image_format = image.format
+            width, height = image.size
+            if (
+                width > MAX_BUSINESS_IMAGE_DIMENSION
+                or height > MAX_BUSINESS_IMAGE_DIMENSION
+                or width * height > MAX_BUSINESS_IMAGE_PIXELS
+            ):
+                raise ValidationError(
+                    "Business image dimensions are too large."
+                )
+            image.verify()
+    except (DecompressionBombError, DecompressionBombWarning, UnidentifiedImageError, OSError, ValueError) as exc:
         raise ValidationError(
             "Upload a valid JPEG, PNG or WebP image."
         ) from exc
@@ -64,17 +85,24 @@ def validate_business_image(upload):
 def sanitize_business_image(upload):
     validate_business_image(upload)
     try:
-        image = Image.open(upload)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", DecompressionBombWarning)
+            image = Image.open(upload)
+            width, height = image.size
+            if (
+                width > MAX_BUSINESS_IMAGE_DIMENSION
+                or height > MAX_BUSINESS_IMAGE_DIMENSION
+                or width * height > MAX_BUSINESS_IMAGE_PIXELS
+            ):
+                raise ValidationError("Business image dimensions are too large.")
         image_format = image.format
+        image = ImageOps.exif_transpose(image)
         image.load()
-        if "exif" in image.info:
-            image.info.pop("exif", None)
+        image.info.pop("exif", None)
         output = BytesIO()
         save_kwargs = {}
-        if image_format == "JPEG":
-            save_kwargs["exif"] = b""
         image.save(output, format=image_format, **save_kwargs)
-    except (UnidentifiedImageError, OSError, ValueError) as exc:
+    except (DecompressionBombError, DecompressionBombWarning, UnidentifiedImageError, OSError, ValueError) as exc:
         raise ValidationError(
             "Upload a valid JPEG, PNG or WebP image."
         ) from exc

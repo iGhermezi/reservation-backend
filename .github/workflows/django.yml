@@ -22,6 +22,7 @@ jobs:
           --health-timeout 5s
           --health-retries 5
     env:
+      SECRET_KEY: ci-test-only-not-a-secret
       DB_NAME: reservation_test
       DB_USER: postgres
       DB_PASSWORD: postgres

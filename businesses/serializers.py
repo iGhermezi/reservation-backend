@@ -225,8 +225,30 @@ class BusinessImageSerializer(serializers.ModelSerializer):
         return sanitize_business_image(value)
 
 
+class UpdatePreservingBooleanField(serializers.BooleanField):
+    def get_value(self, dictionary):
+        if getattr(self.root, "instance", None) is not None:
+            from rest_framework.fields import empty
+            if hasattr(dictionary, "get") and self.field_name not in dictionary:
+                return empty
+        return super().get_value(dictionary)
+
+    def validate_empty_values(self, data):
+        if getattr(self.root, "instance", None) is not None:
+            from rest_framework.fields import empty
+            if data is empty:
+                raise serializers.SkipField()
+        return super().validate_empty_values(data)
+
+
 class BusinessSerializer(serializers.ModelSerializer):
-    is_active = serializers.BooleanField(required=False, default=True)
+    is_active = UpdatePreservingBooleanField(required=False, default=True)
+    theme_color = serializers.CharField(required=False)
+    category = serializers.CharField(required=False)
+    city = serializers.CharField(required=False, allow_blank=True)
+    province = serializers.CharField(required=False, allow_blank=True)
+    service_mode = serializers.CharField(required=False)
+    owner_photo_visible = UpdatePreservingBooleanField(required=False)
     description = serializers.CharField(
         required=False,
         allow_blank=True,
@@ -359,6 +381,11 @@ class BusinessSerializer(serializers.ModelSerializer):
                     raise serializers.ValidationError(
                         {key: "Use only digits, +, spaces and dashes."}
                     )
+                digits = re.sub(r"\D", "", contact)
+                if len(digits) < 7:
+                    raise serializers.ValidationError(
+                        {key: "Phone number must contain at least 7 digits."}
+                    )
             if key in {"telegram", "instagram"} and contact:
                 handle = contact.lstrip("@")
                 if re.fullmatch(r"[A-Za-z0-9_.]+", handle) is None:
@@ -429,6 +456,11 @@ class BusinessSerializer(serializers.ModelSerializer):
                 if re.fullmatch(r"[0-9+ \-]+", details["v"]) is None:
                     raise serializers.ValidationError(
                         {key: {"v": "Use only digits, +, spaces and dashes."}}
+                    )
+                digits = re.sub(r"\D", "", details["v"])
+                if len(digits) < 7:
+                    raise serializers.ValidationError(
+                        {key: {"v": "Phone number must contain at least 7 digits."}}
                     )
             if key == "email" and details["v"]:
                 try:
@@ -512,22 +544,3 @@ class BusinessSerializer(serializers.ModelSerializer):
                     )
                 }
         return data
-
-
-class LimitedBusinessSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = Business
-        fields = [
-            "id",
-            "name",
-            "slug",
-            "city",
-            "is_active",
-            "category",
-            "theme_color",
-            "avatar",
-        ]
-        read_only_fields = ["id", "name", "slug", "city", "is_active", "category", "theme_color", "avatar"]
-
-    def to_representation(self, instance):
-        return super().to_representation(instance)

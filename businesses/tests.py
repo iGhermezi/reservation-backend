@@ -354,9 +354,12 @@ class BusinessProfileRoundTests(APITestCase):
 
     def test_business_and_gallery_image_size_and_format_caps(self):
         self.client.force_authenticate(self.owner)
+        output = BytesIO()
+        Image.new("RGB", (100, 100), "white").save(output, format="JPEG")
+        padded = output.getvalue() + (b"\0" * (5 * 1024 * 1024 + 1 - len(output.getvalue())))
         oversized = SimpleUploadedFile(
             "large.jpg",
-            b"x" * (5 * 1024 * 1024 + 1),
+            padded,
             content_type="image/jpeg",
         )
         response = self.client.patch(
@@ -366,9 +369,11 @@ class BusinessProfileRoundTests(APITestCase):
         )
         self.assertEqual(response.status_code, 400)
 
+        gif = BytesIO()
+        Image.new("P", (10, 10), 0).save(gif, format="GIF")
         invalid = SimpleUploadedFile(
-            "bad.gif",
-            b"GIF89a",
+            "valid.gif",
+            gif.getvalue(),
             content_type="image/gif",
         )
         response = self.client.post(
@@ -387,3 +392,108 @@ class BusinessProfileRoundTests(APITestCase):
         url = response.data["business"]["banner"]
         self.assertTrue(url.startswith("/media/"))
         self.assertNotIn("original-name", url)
+
+    def test_put_omitted_is_active_preserves_owner_deactivation(self):
+        self.business.is_active = False
+        self.business.deactivated_by = Business.DeactivatedBy.OWNER
+        self.business.save()
+        self.client.force_authenticate(self.owner)
+        response = self.client.put(
+            f"/api/v1/businesses/{self.business.pk}/",
+            {"name": self.business.name, "slug": self.business.slug},
+            format="multipart",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.business.refresh_from_db()
+        self.assertFalse(self.business.is_active)
+        self.assertEqual(
+            self.business.deactivated_by,
+            Business.DeactivatedBy.OWNER,
+        )
+
+    def test_put_omitted_is_active_preserves_support_suspension(self):
+        self.business.is_active = False
+        self.business.deactivated_by = Business.DeactivatedBy.SUPPORT
+        self.business.save()
+        self.client.force_authenticate(self.owner)
+        response = self.client.put(
+            f"/api/v1/businesses/{self.business.pk}/",
+            {"name": self.business.name, "slug": self.business.slug},
+            format="multipart",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.business.refresh_from_db()
+        self.assertFalse(self.business.is_active)
+        self.assertEqual(
+            self.business.deactivated_by,
+            Business.DeactivatedBy.SUPPORT,
+        )
+
+    def test_patch_omitted_is_active_preserves_states(self):
+        self.client.force_authenticate(self.owner)
+        for deactivated_by in (
+            Business.DeactivatedBy.OWNER,
+            Business.DeactivatedBy.SUPPORT,
+        ):
+            self.business.is_active = False
+            self.business.deactivated_by = deactivated_by
+            self.business.save()
+            response = self.client.patch(
+                f"/api/v1/businesses/{self.business.pk}/",
+                {"name": "Updated"},
+                format="multipart",
+            )
+            self.assertEqual(response.status_code, 200)
+            self.business.refresh_from_db()
+            self.assertFalse(self.business.is_active)
+            self.assertEqual(self.business.deactivated_by, deactivated_by)
+
+    def test_put_preserves_profile_choices_and_remote_location_privacy(self):
+        self.business.theme_color = "#123456"
+        self.business.category = "clinic"
+        self.business.service_mode = "remote"
+        self.business.owner_photo_visible = True
+        self.business.address = "Private"
+        self.business.latitude = Decimal("35.000000")
+        self.business.longitude = Decimal("51.000000")
+        self.business.save()
+        self.client.force_authenticate(self.owner)
+        response = self.client.put(
+            f"/api/v1/businesses/{self.business.pk}/",
+            {"name": self.business.name, "slug": self.business.slug},
+            format="multipart",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.business.refresh_from_db()
+        self.assertEqual(self.business.theme_color, "#123456")
+        self.assertEqual(self.business.category, "clinic")
+        self.assertEqual(self.business.service_mode, "remote")
+        self.assertTrue(self.business.owner_photo_visible)
+        public = self.client.get(
+            "/api/v1/public/businesses/profile-business/"
+        )
+        self.assertNotIn("address", public.data["business"])
+        self.assertNotIn("latitude", public.data["business"])
+        self.assertNotIn("longitude", public.data["business"])
+
+    def test_declared_oversized_png_is_rejected(self):
+        png_header = (
+            b"\x89PNG\r\n\x1a\n"
+            + (13).to_bytes(4, "big")
+            + b"IHDR"
+            + (9000).to_bytes(4, "big")
+            + (9000).to_bytes(4, "big")
+            + b"\x08\x02\x00\x00\x00"
+        )
+        upload = SimpleUploadedFile(
+            "declared-large.png",
+            png_header,
+            content_type="image/png",
+        )
+        self.client.force_authenticate(self.owner)
+        response = self.client.patch(
+            f"/api/v1/businesses/{self.business.pk}/",
+            {"banner": upload},
+            format="multipart",
+        )
+        self.assertEqual(response.status_code, 400)
