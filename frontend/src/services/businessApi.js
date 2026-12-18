@@ -1,4 +1,5 @@
 import { draft } from '../stores/setupDraft.js'
+import { getAccessToken } from '../api/auth.js'
 
 // مثل listingsApi: تا وقتی بک‌اند آماده نیست از mock استفاده می‌شود.
 // برای API واقعی در .env بنویس: VITE_USE_MOCK=false
@@ -36,6 +37,34 @@ async function request(path, options) {
   return response.json()
 }
 
+// ساخت کسب‌وکار روی بک‌اند واقعی (نیاز به توکن ورود)
+async function createRemoteBusiness(copy) {
+  const token = getAccessToken()
+  if (!token) return { ok: false, message: 'ابتدا وارد حساب خود شوید.' }
+
+  const p = copy.profile
+  const response = await fetch('/api/v1/businesses/', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({
+      name: p.name,
+      slug: p.slug,
+      city: copy.location?.city ?? '',
+      description: p.short ?? '',
+    }),
+  })
+
+  if (response.ok) return { ok: true }
+
+  const data = await response.json().catch(() => ({}))
+  const first = Object.values(data)[0]
+  const message = Array.isArray(first) ? first[0] : data.detail
+  return { ok: false, message: message || `خطای سرور: ${response.status}` }
+}
+
 /** ثبت نهایی صفحه‌ی کسب‌وکار (محتوای draft) — موفق: true */
 export async function publishPage() {
   const copy = JSON.parse(JSON.stringify(draft))
@@ -45,16 +74,17 @@ export async function publishPage() {
   p.owner.photo.v = await pack(p.owner.photo.v)
   p.gallery = (await Promise.all(p.gallery.map(pack))).filter(Boolean)
 
-  if (useMock) {
-    await wait(400)
-    mockPages.set(p.slug, copy)
-    return true
-  }
+  // نسخهٔ آزمایشی برای پیش‌نمایش صفحه
+  await wait(400)
+  mockPages.set(p.slug, copy)
 
+  // ساخت واقعی روی بک‌اند
   try {
-    await request('/businesses/', { method: 'POST', body: JSON.stringify(copy) })
-    return true
+    const result = await createRemoteBusiness(copy)
+    publishPage.lastError = result.ok ? '' : result.message
+    return result.ok
   } catch {
+    publishPage.lastError = 'ارتباط با سرور برقرار نشد.'
     return false
   }
 }

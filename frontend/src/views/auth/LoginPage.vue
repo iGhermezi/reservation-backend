@@ -1,8 +1,9 @@
 <script setup>
+
 import { ref, computed, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AuthShell from '../../components/auth/AuthShell.vue'
-import { checkAccount, loginBusiness } from '../../api/auth'
+import { requestOtp, login } from '../../api/auth'
 import { normalizePhone } from '../../utils/phone'
 
 const route = useRoute()
@@ -10,7 +11,6 @@ const router = useRouter()
 
 const mode = ref(route.query.tab === 'business' ? 'business' : 'user')
 const phone = ref('')
-const username = ref('')
 const password = ref('')
 const showPassword = ref(false)
 const loading = ref(false)
@@ -41,16 +41,19 @@ function onBeforeLeave(el) {
   clearTimeout(heightTimer)
   if (wrapEl.value) wrapEl.value.style.height = el.offsetHeight + 'px'
 }
+
 function onEnter(el) {
   requestAnimationFrame(() => {
     if (wrapEl.value) wrapEl.value.style.height = el.offsetHeight + 'px'
   })
 }
+
 function onAfterEnter() {
   heightTimer = setTimeout(() => {
     if (wrapEl.value) wrapEl.value.style.height = ''
   }, 560)
 }
+
 onBeforeUnmount(() => {
   clearTimeout(movingTimer)
   clearTimeout(heightTimer)
@@ -63,48 +66,51 @@ function onPhoneInput(e) {
 
 async function submitUser() {
   if (!/^09\d{9}$/.test(phone.value)) {
-    error.value = 'شماره موبایل معتبر نیست (مثال: 09123456789).'
+    error.value = 'شماره موبایل معتبر نیست.'
     return
   }
-  const { exists } = await checkAccount({ phone: phone.value })
-  if (exists) {
-    router.push({ name: 'verify-code', query: { mode: 'user', phone: phone.value } })
-  } else {
-    error.value = 'حسابی با این شماره پیدا نشد.'
-  }
+
+  await requestOtp(phone.value)
+
+  router.push({
+    name: 'verify-code',
+    query: { mode: 'user', phone: phone.value }
+  })
 }
 
 async function submitBusiness() {
-  const u = username.value.trim()
-  if (!u || !password.value) {
-    error.value = 'نام کاربری و رمز عبور را وارد کنید.'
+  if (!/^09\d{9}$/.test(phone.value) || !password.value) {
+    error.value = 'شماره موبایل و رمز عبور را وارد کنید.'
     return
   }
-  try {
-    await loginBusiness({ username: u, password: password.value })
-    router.push(route.query.redirect || { name: 'business-steps', params: { step: 1 } })
-  } catch (e) {
-    if (e.status === 404) {
-      router.push({ name: 'business-register', query: { username: u } })
-    } else if (e.status === 401) {
-      error.value = 'نام کاربری یا رمز عبور اشتباه است.'
-    } else {
-      throw e
+
+  await login(phone.value, password.value)
+
+  router.push(
+    route.query.redirect || {
+      name: 'business-steps',
+      params: { step: 1 }
     }
-  }
+  )
 }
 
 async function submit() {
   error.value = ''
   loading.value = true
+
   try {
-    await (isBusiness.value ? submitBusiness() : submitUser())
-  } catch {
-    error.value = 'ارتباط با سرور برقرار نشد، دوباره تلاش کنید.'
+    if (isBusiness.value) {
+      await submitBusiness()
+    } else {
+      await submitUser()
+    }
+  } catch (e) {
+    error.value = e.message || 'ارتباط با سرور برقرار نشد.'
   } finally {
     loading.value = false
   }
 }
+
 </script>
 
 <template>
@@ -165,11 +171,12 @@ async function submit() {
                 <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" />
               </svg>
               <input
-                v-model="username"
-                class="auth-input ltr"
-                type="text"
-                autocomplete="username"
-                placeholder="نام کاربری"
+                v:value="phone"
+                type="tel"
+                inputmode="numeric"
+                autocomplete="tel"
+                placeholder="شماره موبایل"
+                @input="onPhoneInput"
               />
             </div>
 

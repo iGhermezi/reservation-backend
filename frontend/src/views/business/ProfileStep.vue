@@ -19,7 +19,7 @@ async function finish() {
   busy.value = true
   const saved = await publishPage()
   busy.value = false
-  if (!saved) err.value = 'ذخیره‌ی صفحه ممکن نشد، دوباره تلاش کنید.'
+  if (!saved) err.value = publishPage.lastError || 'ذخیره‌ی صفحه ممکن نشد، دوباره تلاش کنید.'
   else router.push({ name: 'business-preview' })
 }
 
