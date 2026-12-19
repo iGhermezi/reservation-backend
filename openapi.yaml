@@ -549,6 +549,23 @@ paths:
               schema:
                 $ref: '#/components/schemas/PaginatedCustomerBookingList'
           description: ''
+  /api/v1/business-categories/:
+    get:
+      operationId: v1_business_categories_list
+      tags:
+      - v1
+      security:
+      - bearerAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BusinessCategory'
+          description: ''
   /api/v1/businesses/:
     get:
       operationId: v1_businesses_list
@@ -595,6 +612,80 @@ paths:
               schema:
                 $ref: '#/components/schemas/Business'
           description: ''
+  /api/v1/businesses/{business_pk}/gallery/:
+    get:
+      operationId: v1_businesses_gallery_list
+      parameters:
+      - in: path
+        name: business_pk
+        schema:
+          type: integer
+        required: true
+      tags:
+      - v1
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BusinessImage'
+          description: ''
+    post:
+      operationId: v1_businesses_gallery_create
+      parameters:
+      - in: path
+        name: business_pk
+        schema:
+          type: integer
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BusinessImage'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/BusinessImage'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/BusinessImage'
+        required: true
+      security:
+      - bearerAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BusinessImage'
+          description: ''
+  /api/v1/businesses/{business_pk}/gallery/{id}/:
+    delete:
+      operationId: v1_businesses_gallery_destroy
+      parameters:
+      - in: path
+        name: business_pk
+        schema:
+          type: integer
+        required: true
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - v1
+      security:
+      - bearerAuth: []
+      responses:
+        '204':
+          description: No response body
   /api/v1/businesses/{business_pk}/providers/:
     get:
       operationId: v1_businesses_providers_list
@@ -2141,6 +2232,9 @@ components:
       required:
       - action
       - actor_name
+    BlankEnum:
+      enum:
+      - ''
     Business:
       type: object
       properties:
@@ -2156,16 +2250,118 @@ components:
           pattern: ^[-a-zA-Z0-9_]+$
         description:
           type: string
+          maxLength: 1500
         city:
           type: string
           maxLength: 100
         is_active:
           type: boolean
+          default: true
+        category:
+          oneOf:
+          - $ref: '#/components/schemas/CategoryEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        category_other:
+          type: string
+          maxLength: 100
+        theme_color:
+          type: string
+          maxLength: 7
+        short_description:
+          type: string
+          maxLength: 120
+        province:
+          type: string
+          maxLength: 100
+        address:
+          type: string
+          maxLength: 500
+        latitude:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,6})?$
+          nullable: true
+        longitude:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,4}(?:\.\d{0,6})?$
+          nullable: true
+        service_mode:
+          $ref: '#/components/schemas/ServiceModeEnum'
+        contacts: {}
+        owner_profile: {}
+        banner:
+          type: string
+          format: uri
+          nullable: true
+        avatar:
+          type: string
+          format: uri
+          nullable: true
+        owner_photo:
+          type: string
+          format: uri
+          nullable: true
+        owner_photo_visible:
+          type: boolean
       required:
-      - city
       - id
       - name
       - slug
+    BusinessCategory:
+      type: object
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        suggestions:
+          type: array
+          items:
+            type: string
+      required:
+      - id
+      - label
+      - suggestions
+    BusinessImage:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        image:
+          type: string
+          format: uri
+        image_url:
+          type: string
+          format: uri
+          readOnly: true
+        sort_order:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+      required:
+      - id
+      - image
+      - image_url
+    CategoryEnum:
+      enum:
+      - car
+      - clinic
+      - garage
+      - house
+      - beauty
+      - storage
+      - other
+      type: string
+      description: |-
+        * `car` - خودرو
+        * `clinic` - کلینیک
+        * `garage` - تعمیرگاه
+        * `house` - خانه
+        * `beauty` - زیبایی
+        * `storage` - انبار
+        * `other` - سایر
     CreateBooking:
       type: object
       properties:
@@ -2516,10 +2712,59 @@ components:
           pattern: ^[-a-zA-Z0-9_]+$
         description:
           type: string
+          maxLength: 1500
         city:
           type: string
           maxLength: 100
         is_active:
+          type: boolean
+          default: true
+        category:
+          oneOf:
+          - $ref: '#/components/schemas/CategoryEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        category_other:
+          type: string
+          maxLength: 100
+        theme_color:
+          type: string
+          maxLength: 7
+        short_description:
+          type: string
+          maxLength: 120
+        province:
+          type: string
+          maxLength: 100
+        address:
+          type: string
+          maxLength: 500
+        latitude:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,6})?$
+          nullable: true
+        longitude:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,4}(?:\.\d{0,6})?$
+          nullable: true
+        service_mode:
+          $ref: '#/components/schemas/ServiceModeEnum'
+        contacts: {}
+        owner_profile: {}
+        banner:
+          type: string
+          format: uri
+          nullable: true
+        avatar:
+          type: string
+          format: uri
+          nullable: true
+        owner_photo:
+          type: string
+          format: uri
+          nullable: true
+        owner_photo_visible:
           type: boolean
     PatchedCustomFieldDefinition:
       type: object
@@ -2696,13 +2941,75 @@ components:
           pattern: ^[-a-zA-Z0-9_]+$
         description:
           type: string
+        category:
+          oneOf:
+          - $ref: '#/components/schemas/CategoryEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        category_other:
+          type: string
+          maxLength: 100
+        theme_color:
+          type: string
+          maxLength: 7
+        short_description:
+          type: string
+          maxLength: 120
+        province:
+          type: string
+          maxLength: 100
         city:
           type: string
           maxLength: 100
+        service_mode:
+          $ref: '#/components/schemas/ServiceModeEnum'
+        address:
+          type: string
+        latitude:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,6})?$
+          nullable: true
+        longitude:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,4}(?:\.\d{0,6})?$
+          nullable: true
+        banner:
+          type: string
+          nullable: true
+          readOnly: true
+        avatar:
+          type: string
+          nullable: true
+          readOnly: true
+        gallery_images:
+          type: array
+          items:
+            type: string
+          readOnly: true
+        contacts:
+          type: object
+          additionalProperties:
+            type: string
+          readOnly: true
+        owner_profile:
+          type: object
+          additionalProperties:
+            type: string
+          readOnly: true
+        owner_photo:
+          type: string
+          nullable: true
+          readOnly: true
       required:
-      - city
+      - avatar
+      - banner
+      - contacts
+      - gallery_images
       - id
       - name
+      - owner_photo
+      - owner_profile
       - slug
     PublicBusinessPage:
       type: object
@@ -2810,7 +3117,9 @@ components:
           maximum: 2147483647
           minimum: 0
         provider_ids:
-          type: string
+          type: array
+          items:
+            type: integer
           readOnly: true
         custom_fields:
           type: array
@@ -3051,6 +3360,16 @@ components:
       - id
       - name
       - price
+    ServiceModeEnum:
+      enum:
+      - onsite
+      - remote
+      - both
+      type: string
+      description: |-
+        * `onsite` - حضوری
+        * `remote` - غیرحضوری
+        * `both` - حضوری و غیرحضوری
     SetPassword:
       type: object
       properties:
