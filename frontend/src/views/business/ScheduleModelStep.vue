@@ -8,14 +8,15 @@ const router = useRouter()
 
 const models = [
   { id: 'timed', title: 'زمانی', text: 'برای خدماتی که ساعت مشخص دارند؛ مثل آرایشگر، پزشک و مشاور.' },
-  { id: 'range', title: 'بازه‌ای', text: 'رزرو در یک بازه‌ی زمانی؛ مثل اجاره‌ی خودرو و تجهیزات. هر مورد می‌تواند ساعتی، روزانه، شبانه، هفتگی یا ماهانه باشد.' },
+  { id: 'range', soon: true, title: 'بازه‌ای', text: 'رزرو در یک بازه‌ی زمانی؛ مثل اجاره‌ی خودرو و تجهیزات. هر مورد می‌تواند ساعتی، روزانه، شبانه، هفتگی یا ماهانه باشد.' },
   { id: 'capacity', title: 'ظرفیت‌محور', text: 'تعداد مشخصی نفر در هر برنامه؛ مثل کلاس‌ها و دوره‌های گروهی.' },
 ]
 
 const ready = computed(() => !!draft.bookingModel)
 
-function pick(id) {
-  draft.bookingModel = id
+function pick(m) {
+  if (m.soon) return
+  draft.bookingModel = m.id
 }
 const target = {
   timed: 'business-schedule-timed',
@@ -43,9 +44,10 @@ function next() {
     <div class="sm-list" role="radiogroup" aria-label="مدل رزرو">
       <button
         v-for="m in models" :key="m.id" type="button" role="radio"
-        class="sm-card" :class="{ on: draft.bookingModel === m.id }"
+        class="sm-card" :class="{ on: draft.bookingModel === m.id, soon: m.soon }"
         :aria-checked="draft.bookingModel === m.id"
-        @click="pick(m.id)"
+        :disabled="m.soon"
+        @click="pick(m)"
       >
         <span class="sm-ico" aria-hidden="true">
           <svg v-if="m.id === 'timed'" viewBox="0 0 24 24">
@@ -64,7 +66,7 @@ function next() {
           </svg>
         </span>
         <span class="sm-body">
-          <span class="sm-name">{{ m.title }}</span>
+          <span class="sm-name">{{ m.title }}<em v-if="m.soon" class="sm-soon">به‌زودی</em></span>
           <span class="sm-text">{{ m.text }}</span>
         </span>
         <span class="sm-tick" aria-hidden="true">
@@ -130,6 +132,15 @@ function next() {
 .sm-next:not(:disabled):hover { translate: 0 -2px; }
 .sm-card:focus-visible, .sm-next:focus-visible, .sm-back:focus-visible { outline: 3px solid rgba(232,176,75,.7); outline-offset: 3px; }
 
+.sm-card.soon { opacity: .45; cursor: not-allowed; }
+.sm-card.soon:hover { translate: none; }
+.sm-soon {
+  position: absolute; top: .7rem; left: .8rem;
+  padding: .15rem .65rem; border-radius: 999px; font-style: normal;
+  font-size: .72rem; font-weight: 700; color: var(--ink);
+  background: linear-gradient(160deg, var(--gold-2), var(--gold));
+  box-shadow: 0 6px 14px -8px rgba(232, 176, 75, .9);
+}
 @media (max-width: 600px) {
   .sm-card { gap: .75rem; padding: .8rem; }
   .sm-ico { width: 3rem; height: 3rem; }

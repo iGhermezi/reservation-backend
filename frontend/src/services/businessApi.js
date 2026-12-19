@@ -101,13 +101,65 @@ export async function publishPage() {
   }
 }
 
-/** گرفتن صفحه‌ی عمومی با slug — اگر نبود null */
-export async function fetchPage(slug) {
-  if (useMock) {
-    await wait(300)
-    return mockPages.get(slug) ?? null
+// جواب بک‌اند (business + services) را به شکل مورد انتظار صفحهٔ عمومی درمی‌آورد.
+// فیلدهایی که بک‌اند هنوز ندارد (رنگ، عکس، تماس، صاحب) پیش‌فرض می‌گیرند.
+function fromPublicApi(data) {
+  const b = data.business
+  const services = data.services ?? []
+  const timed = { start: '09:00', end: '17:00', gap: 0, dur: {}, mode: '', slotDur: null, off: [6] }
+  const pricing = {}
+
+  for (const s of services) {
+     timed.dur[s.name] = s.duration_minutes || s.min_minutes || 30
+    const deposit = Number(s.deposit_amount) || 0
+    pricing[s.name] = {
+      prices: { one: Number(s.price) || 0 },
+      cap: s.capacity || 1,
+      free: deposit <= 0,
+      fee: deposit || null,
+      cancel: 'refund', // موقت تا بک‌اند قانون لغو را برگرداند
+    }
   }
-  return request(`/businesses/${encodeURIComponent(slug)}/`)
+
+  return {
+    category: '',
+    categoryOther: '',
+    items: services.map((s) => s.name),
+    bookingModel: 'timed',
+    timed,
+    capacity: { brk: 10, classes: {} },
+    range: { units: {}, rules: {} },
+    pricing,
+    location: { province: '', city: b.city ?? '', address: '', pin: null, mode: 'onsite' },
+    profile: {
+      name: b.name,
+      slug: b.slug,
+      banner: null,
+      avatar: null,
+      gallery: [],
+      color: '#e8b04b',
+      short: b.description ?? '',
+      long: '',
+      contacts: { phone: '', whatsapp: '', telegram: '', instagram: '', website: '', email: '' },
+      owner: {
+        photo: { on: false, v: null }, name: { on: false, v: '' }, bio: { on: false, v: '' },
+        edu: { on: false, v: '' }, exp: { on: false, v: '' }, license: { on: false, v: '' },
+        phone: { on: false, v: '' }, email: { on: false, v: '' },
+      },
+    },
+  }
+}
+
+/** گرفتن صفحه‌ی عمومی با slug — اول از بک‌اند، اگر نبود از نسخهٔ آزمایشی؛ اگر هیچ‌کدام null */
+export async function fetchPage(slug) {
+  try {
+    const response = await fetch(`/api/v1/public/businesses/${encodeURIComponent(slug)}/`)
+    if (response.ok) return fromPublicApi(await response.json())
+  } catch {
+    // بک‌اند در دسترس نیست؛ می‌رویم سراغ نسخهٔ آزمایشی
+  }
+  await wait(100)
+  return mockPages.get(slug) ?? null
 }
 
 /** رزروهای قبلی یک کسب‌وکار (برای پر شدن نوبت‌ها) */
