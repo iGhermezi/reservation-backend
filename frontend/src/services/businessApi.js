@@ -37,7 +37,7 @@ async function request(path, options) {
   return response.json()
 }
 
-// ساخت کسب‌وکار روی بک‌اند واقعی (نیاز به توکن ورود)
+
 async function createRemoteBusiness(copy) {
   const token = getAccessToken()
   if (!token) return { ok: false, message: 'ابتدا وارد حساب خود شوید.' }
@@ -77,7 +77,7 @@ async function createRemoteBusiness(copy) {
   return { ok: false, message: message || `خطای سرور: ${response.status}` }
 }
 
-/** ثبت نهایی صفحه‌ی کسب‌وکار (محتوای draft) — موفق: true */
+
 export async function publishPage() {
   const copy = JSON.parse(JSON.stringify(draft))
   const p = copy.profile
@@ -86,11 +86,11 @@ export async function publishPage() {
   p.owner.photo.v = await pack(p.owner.photo.v)
   p.gallery = (await Promise.all(p.gallery.map(pack))).filter(Boolean)
 
-  // نسخهٔ آزمایشی برای پیش‌نمایش صفحه
+ 
   await wait(400)
   mockPages.set(p.slug, copy)
 
-  // ساخت واقعی روی بک‌اند
+ 
   try {
     const result = await createRemoteBusiness(copy)
     publishPage.lastError = result.ok ? '' : result.message
@@ -156,7 +156,7 @@ export async function fetchPage(slug) {
     const response = await fetch(`/api/v1/public/businesses/${encodeURIComponent(slug)}/`)
     if (response.ok) return fromPublicApi(await response.json())
   } catch {
-    // بک‌اند در دسترس نیست؛ می‌رویم سراغ نسخهٔ آزمایشی
+   
   }
   await wait(100)
   return mockPages.get(slug) ?? null

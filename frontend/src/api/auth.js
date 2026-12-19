@@ -82,8 +82,7 @@ export async function register(phone_number, first_name, last_name) {
   return post('/v1/auth/register/', { phone_number, first_name, last_name })
 }
 
-// ثبت‌نام صاحب کسب‌وکار: ساخت کاربر + ارسال OTP
-// نام کسب‌وکار تا بعد از تأیید کد نگه داشته می‌شود (ساخت کسب‌وکار نیاز به توکن دارد)
+
 export async function registerBusiness({ owner_name, business_name, phone }) {
   const [first_name, ...rest] = owner_name.trim().split(/\s+/)
   const last_name = rest.join(' ')
@@ -96,7 +95,7 @@ export async function registerBusiness({ owner_name, business_name, phone }) {
   return requestOtp(phone)
 }
 
-// بعد از verify-otp و set-password صدا زده می‌شود (نیاز به توکن)
+
 export async function createBusiness({ name, slug, city, description }) {
   return post('/v1/businesses/', { name, slug, city, description }, true)
 }
