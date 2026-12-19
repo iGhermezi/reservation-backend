@@ -49,11 +49,23 @@ async function createRemoteBusiness(copy) {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${token}`,
     },
-    body: JSON.stringify({
+        body: JSON.stringify({
       name: p.name,
       slug: p.slug,
       city: copy.location?.city ?? '',
-      description: p.short ?? '',
+      description: p.long || p.short || '',
+      is_active: true,
+      theme_color: p.color,
+      category: copy.category,
+      category_other: copy.categoryOther,
+      short_description: p.short,
+      long_description: p.long,
+      contacts: p.contacts,
+      owner: p.owner,
+      province: copy.location?.province ?? '',
+      address: copy.location?.address ?? '',
+      location_pin: copy.location?.pin ?? null,
+      service_mode: copy.location?.mode ?? '',
     }),
   })
 

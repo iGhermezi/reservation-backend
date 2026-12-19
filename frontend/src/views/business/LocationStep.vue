@@ -24,7 +24,7 @@ const modes = [
 ]
 const cities = computed(() => provinces.find((p) => p.name === province.value)?.cities ?? [])
 const needsPlace = computed(() => mode.value !== 'remote')
-const ready = computed(() => !!province.value && !!mode.value)
+const ready = computed(() => !!province.value && !!city.value && !!mode.value)
 
 const icon = L.divIcon({ className: 'lc-pin', html: '<i></i>', iconSize: [34, 44], iconAnchor: [17, 42] })
 
@@ -101,7 +101,7 @@ function next() {
         </select>
       </label>
       <label class="lc-field" :class="{ off: !province }">
-        <span>شهر · اختیاری</span>
+        <span>شهر</span>
         <select v-model="city" :disabled="!province">
           <option value="" disabled>{{ province ? 'انتخاب شهر' : 'اول استان' }}</option>
           <option v-for="c in cities" :key="c" :value="c">{{ c }}</option>
