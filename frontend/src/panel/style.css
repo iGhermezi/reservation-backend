@@ -1,0 +1,11 @@
+:root {
+  --font-fa: 'Vazirmatn', Tahoma, system-ui, sans-serif;
+  --header-h: 0px;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; font-family: var(--font-fa); background: #06141b; }
+body { direction: rtl; -webkit-font-smoothing: antialiased; min-width: 320px; overflow-x: clip; }
+button, input, textarea, select { font-family: inherit; }
+button { cursor: pointer; }
+
+*, *::before, *::after { font-family: 'Vazirmatn', Tahoma, sans-serif !important; }
