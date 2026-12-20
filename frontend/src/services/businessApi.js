@@ -1,5 +1,6 @@
 import { draft } from '../stores/setupDraft.js'
 import { getAccessToken } from '../api/auth.js'
+import { apiFetch } from '../api/http.js'
 
 // مثل listingsApi: تا وقتی بک‌اند آماده نیست از mock استفاده می‌شود.
 // برای API واقعی در .env بنویس: VITE_USE_MOCK=false
@@ -11,7 +12,7 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const mockPages = new Map() // slug -> کپی کامل draft
 const mockBookings = new Map() // slug -> [رزروها]
 
-// عکس‌ها را کوچک و به data-url تبدیل می‌کند (در نسخه‌ی واقعی بهتر است آپلود فایل شود)
+// عکس‌ها را کوچک و به data-url تبدیل می‌کند
 async function pack(url) {
   if (!url || url.startsWith('data:')) return url
   try {
@@ -37,14 +38,10 @@ async function request(path, options) {
   return response.json()
 }
 
+// ── ارسال به بک‌اند واقعی ──
+const API = '/v1'
 
-const API = '/api/v1'
-
-function authHeaders() {
-  const token = getAccessToken()
-  return token ? { Authorization: `Bearer ${token}` } : {}
-}
-
+// خطای بک‌اند ({"city":["..."]}) را به متن خوانا تبدیل می‌کند
 async function errorText(response) {
   const data = await response.json().catch(() => ({}))
   const parts = Object.entries(data).map(([key, value]) => {
@@ -56,6 +53,7 @@ async function errorText(response) {
 
 const toBlob = async (dataUrl) => (await fetch(dataUrl)).blob()
 
+// بنر، آواتار و عکس صاحب کسب‌وکار با یک PATCH؛ هر عکس گالری با یک POST جدا
 async function uploadImages(id, copy) {
   const p = copy.profile
   const form = new FormData()
@@ -69,7 +67,7 @@ async function uploadImages(id, copy) {
   }
 
   if (any) {
-    const r = await fetch(`${API}/businesses/${id}/`, { method: 'PATCH', headers: authHeaders(), body: form })
+    const r = await apiFetch(`${API}/businesses/${id}/`, { method: 'PATCH', body: form })
     if (!r.ok) return `عکس‌ها: ${await errorText(r)}`
   }
 
@@ -77,12 +75,104 @@ async function uploadImages(id, copy) {
     const f = new FormData()
     f.append('image', await toBlob(url), `gallery-${i + 1}.jpg`)
     f.append('sort_order', String(i))
-    const r = await fetch(`${API}/businesses/${id}/gallery/`, { method: 'POST', headers: authHeaders(), body: f })
+    const r = await apiFetch(`${API}/businesses/${id}/gallery/`, { method: 'POST', body: f })
     if (!r.ok) return `گالری: ${await errorText(r)}`
   }
   return ''
 }
 
+async function postJson(path, data) {
+  const r = await apiFetch(`${API}${path}`, {
+    method: 'POST',
+    body: JSON.stringify(data),
+  })
+  if (!r.ok) throw new Error(`${path} → ${await errorText(r)}`)
+  return r.json()
+}
+
+const toMinutes = (hhmm) => {
+  const [h, m] = hhmm.split(':').map(Number)
+  return h * 60 + m
+}
+
+const firstPrice = (pricing) => Object.values(pricing?.prices ?? {}).find((v) => v >= 1) ?? 0
+
+function serviceBody(copy, name, providerId) {
+  const pr = copy.pricing[name] ?? {}
+  let minutes = 30
+  let step = 15
+
+  if (copy.bookingModel === 'capacity') {
+    const c = copy.capacity.classes[name]
+    minutes = toMinutes(c.e) - toMinutes(c.s)
+    step = minutes
+  } else {
+    const t = copy.timed
+    minutes = t.mode === 'fixed' ? t.slotDur : t.dur[name]
+    step = t.mode === 'fixed' ? minutes : 15
+  }
+
+  return {
+    name: name.slice(0, 100),
+    description: '',
+    price: String(Math.round(firstPrice(pr))),
+    duration_type: 'fixed',
+    duration_minutes: minutes,
+    step_minutes: step,
+    deposit_amount: pr.free === false ? String(Math.round(pr.fee || 0)) : null,
+    capacity: pr.cap || 1,
+    providers: [providerId],
+    is_active: true,
+  }
+}
+
+// ارائه‌دهنده، خدمت‌ها و ساعت کاری را می‌سازد؛ در صورت خطا متن خطا را برمی‌گرداند
+async function sendCatalog(id, copy) {
+  const names = copy.items
+  if (!names.length) return ''
+
+  try {
+    if (copy.bookingModel === 'capacity') {
+      // هر کلاس روز و ساعت خودش را دارد؛ برای هر کلاس یک ارائه‌دهنده می‌سازیم
+      for (const name of names) {
+        const c = copy.capacity.classes[name]
+        const provider = await postJson(`/businesses/${id}/providers/`, {
+          display_name: name.slice(0, 100),
+        })
+        await postJson(`/businesses/${id}/services/`, serviceBody(copy, name, provider.id))
+        for (const day of c.d) {
+          await postJson(`/businesses/${id}/providers/${provider.id}/working-hours/`, {
+            weekday: day,
+            start_time: c.s,
+            end_time: c.e,
+          })
+        }
+      }
+      return ''
+    }
+
+    const owner = copy.profile.owner.name
+    const provider = await postJson(`/businesses/${id}/providers/`, {
+      display_name: ((owner.on && owner.v) || copy.profile.name).slice(0, 100),
+    })
+    for (const name of names) {
+      await postJson(`/businesses/${id}/services/`, serviceBody(copy, name, provider.id))
+    }
+    for (let day = 0; day < 7; day++) {
+      if (copy.timed.off.includes(day)) continue
+      await postJson(`/businesses/${id}/providers/${provider.id}/working-hours/`, {
+        weekday: day,
+        start_time: copy.timed.start,
+        end_time: copy.timed.end,
+      })
+    }
+    return ''
+  } catch (e) {
+    return `خدمت‌ها: ${e.message}`
+  }
+}
+
+// ساخت کسب‌وکار روی بک‌اند واقعی (نیاز به توکن ورود)
 async function createRemoteBusiness(copy) {
   if (!getAccessToken()) return { ok: false, message: 'ابتدا وارد حساب خود شوید.' }
 
@@ -94,6 +184,7 @@ async function createRemoteBusiness(copy) {
       .map(([k, v]) => [k, String(v).trim()])
       .filter(([, v]) => v),
   )
+  // فقط مواردی که صاحب کسب‌وکار «نمایش» را برایشان روشن کرده
   const owner = Object.fromEntries(
     Object.entries(p.owner)
       .filter(([k, f]) => k !== 'photo' && f.on && f.v?.trim())
@@ -122,19 +213,29 @@ async function createRemoteBusiness(copy) {
     body.longitude = Number(loc.pin.lng).toFixed(6)
   }
 
-  const response = await fetch(`${API}/businesses/`, {
+  const response = await apiFetch(`${API}/businesses/`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...authHeaders() },
     body: JSON.stringify(body),
   })
-  if (!response.ok) return { ok: false, message: await errorText(response) }
+   if (!response.ok) {
+    const data = await response.clone().json().catch(() => ({}))
+    if (data.slug) {
+      return { ok: false, message: 'این آدرس صفحه قبلاً استفاده شده است؛ یک آدرس دیگر بنویسید.' }
+    }
+    return { ok: false, message: await errorText(response) }
+  }
 
   const created = await response.json()
+
   const imageError = await uploadImages(created.id, copy)
   if (imageError) return { ok: false, message: `کسب‌وکار ساخته شد ولی ${imageError}` }
+
+  const catalogError = await sendCatalog(created.id, copy)
+  if (catalogError) return { ok: false, message: `کسب‌وکار ساخته شد ولی ${catalogError}` }
   return { ok: true }
 }
 
+/** ثبت نهایی صفحه‌ی کسب‌وکار (محتوای draft) — موفق: true */
 export async function publishPage() {
   const copy = JSON.parse(JSON.stringify(draft))
   const p = copy.profile
@@ -143,23 +244,22 @@ export async function publishPage() {
   p.owner.photo.v = await pack(p.owner.photo.v)
   p.gallery = (await Promise.all(p.gallery.map(pack))).filter(Boolean)
 
- 
+  // نسخهٔ آزمایشی برای پیش‌نمایش صفحه
   await wait(400)
   mockPages.set(p.slug, copy)
 
- 
+  // ساخت واقعی روی بک‌اند
   try {
     const result = await createRemoteBusiness(copy)
     publishPage.lastError = result.ok ? '' : result.message
     return result.ok
-  } catch {
-    publishPage.lastError = 'ارتباط با سرور برقرار نشد.'
+  } catch (e) {
+    publishPage.lastError = `خطا: ${e?.message ?? 'ارتباط با سرور برقرار نشد.'}`
     return false
   }
 }
 
 // جواب بک‌اند (business + services) را به شکل مورد انتظار صفحهٔ عمومی درمی‌آورد.
-// فیلدهایی که بک‌اند هنوز ندارد (رنگ، عکس، تماس، صاحب) پیش‌فرض می‌گیرند.
 function fromPublicApi(data) {
   const b = data.business
   const services = data.services ?? []
@@ -167,7 +267,7 @@ function fromPublicApi(data) {
   const pricing = {}
 
   for (const s of services) {
-     timed.dur[s.name] = s.duration_minutes || s.min_minutes || 30
+    timed.dur[s.name] = s.duration_minutes || s.min_minutes || 30
     const deposit = Number(s.deposit_amount) || 0
     pricing[s.name] = {
       prices: { one: Number(s.price) || 0 },
@@ -178,7 +278,7 @@ function fromPublicApi(data) {
     }
   }
 
-    const ownerKeys = ['name', 'bio', 'edu', 'exp', 'license', 'phone', 'email']
+  const ownerKeys = ['name', 'bio', 'edu', 'exp', 'license', 'phone', 'email']
   const ownerProfile = b.owner_profile ?? {}
   const owner = {
     photo: { on: !!b.owner_photo, v: b.owner_photo ?? null },
@@ -222,7 +322,7 @@ export async function fetchPage(slug) {
     const response = await fetch(`/api/v1/public/businesses/${encodeURIComponent(slug)}/`)
     if (response.ok) return fromPublicApi(await response.json())
   } catch {
-   
+    // بک‌اند در دسترس نیست؛ می‌رویم سراغ نسخهٔ آزمایشی
   }
   await wait(100)
   return mockPages.get(slug) ?? null
