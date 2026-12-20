@@ -38,45 +38,102 @@ async function request(path, options) {
 }
 
 
-async function createRemoteBusiness(copy) {
+const API = '/api/v1'
+
+function authHeaders() {
   const token = getAccessToken()
-  if (!token) return { ok: false, message: 'ابتدا وارد حساب خود شوید.' }
-
-  const p = copy.profile
-  const response = await fetch('/api/v1/businesses/', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
-        body: JSON.stringify({
-      name: p.name,
-      slug: p.slug,
-      city: copy.location?.city ?? '',
-      description: p.long || p.short || '',
-      is_active: true,
-      theme_color: p.color,
-      category: copy.category,
-      category_other: copy.categoryOther,
-      short_description: p.short,
-      long_description: p.long,
-      contacts: p.contacts,
-      owner: p.owner,
-      province: copy.location?.province ?? '',
-      address: copy.location?.address ?? '',
-      location_pin: copy.location?.pin ?? null,
-      service_mode: copy.location?.mode ?? '',
-    }),
-  })
-
-  if (response.ok) return { ok: true }
-
-  const data = await response.json().catch(() => ({}))
-  const first = Object.values(data)[0]
-  const message = Array.isArray(first) ? first[0] : data.detail
-  return { ok: false, message: message || `خطای سرور: ${response.status}` }
+  return token ? { Authorization: `Bearer ${token}` } : {}
 }
 
+async function errorText(response) {
+  const data = await response.json().catch(() => ({}))
+  const parts = Object.entries(data).map(([key, value]) => {
+    const first = Array.isArray(value) ? value[0] : value
+    return `${key}: ${typeof first === 'object' ? JSON.stringify(first) : first}`
+  })
+  return parts.join(' | ') || `خطای سرور: ${response.status}`
+}
+
+const toBlob = async (dataUrl) => (await fetch(dataUrl)).blob()
+
+async function uploadImages(id, copy) {
+  const p = copy.profile
+  const form = new FormData()
+  let any = false
+
+  if (p.banner) { form.append('banner', await toBlob(p.banner), 'banner.jpg'); any = true }
+  if (p.avatar) { form.append('avatar', await toBlob(p.avatar), 'avatar.jpg'); any = true }
+  if (p.owner.photo.on && p.owner.photo.v) {
+    form.append('owner_photo', await toBlob(p.owner.photo.v), 'owner.jpg')
+    any = true
+  }
+
+  if (any) {
+    const r = await fetch(`${API}/businesses/${id}/`, { method: 'PATCH', headers: authHeaders(), body: form })
+    if (!r.ok) return `عکس‌ها: ${await errorText(r)}`
+  }
+
+  for (const [i, url] of p.gallery.entries()) {
+    const f = new FormData()
+    f.append('image', await toBlob(url), `gallery-${i + 1}.jpg`)
+    f.append('sort_order', String(i))
+    const r = await fetch(`${API}/businesses/${id}/gallery/`, { method: 'POST', headers: authHeaders(), body: f })
+    if (!r.ok) return `گالری: ${await errorText(r)}`
+  }
+  return ''
+}
+
+async function createRemoteBusiness(copy) {
+  if (!getAccessToken()) return { ok: false, message: 'ابتدا وارد حساب خود شوید.' }
+
+  const p = copy.profile
+  const loc = copy.location ?? {}
+
+  const contacts = Object.fromEntries(
+    Object.entries(p.contacts)
+      .map(([k, v]) => [k, String(v).trim()])
+      .filter(([, v]) => v),
+  )
+  const owner = Object.fromEntries(
+    Object.entries(p.owner)
+      .filter(([k, f]) => k !== 'photo' && f.on && f.v?.trim())
+      .map(([k, f]) => [k, f.v.trim()]),
+  )
+
+  const body = {
+    name: p.name,
+    slug: p.slug,
+    city: loc.city ?? '',
+    description: (p.long || p.short || '').slice(0, 1500),
+    short_description: (p.short ?? '').slice(0, 120),
+    is_active: true,
+    category: copy.category || '',
+    category_other: copy.category === 'other' ? copy.categoryOther : '',
+    theme_color: p.color,
+    province: loc.province ?? '',
+    address: loc.address ?? '',
+    service_mode: loc.mode || 'onsite',
+    contacts,
+    owner_profile: owner,
+    owner_photo_visible: !!p.owner.photo.on,
+  }
+  if (loc.pin) {
+    body.latitude = Number(loc.pin.lat).toFixed(6)
+    body.longitude = Number(loc.pin.lng).toFixed(6)
+  }
+
+  const response = await fetch(`${API}/businesses/`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+    body: JSON.stringify(body),
+  })
+  if (!response.ok) return { ok: false, message: await errorText(response) }
+
+  const created = await response.json()
+  const imageError = await uploadImages(created.id, copy)
+  if (imageError) return { ok: false, message: `کسب‌وکار ساخته شد ولی ${imageError}` }
+  return { ok: true }
+}
 
 export async function publishPage() {
   const copy = JSON.parse(JSON.stringify(draft))
@@ -121,31 +178,40 @@ function fromPublicApi(data) {
     }
   }
 
+    const ownerKeys = ['name', 'bio', 'edu', 'exp', 'license', 'phone', 'email']
+  const ownerProfile = b.owner_profile ?? {}
+  const owner = {
+    photo: { on: !!b.owner_photo, v: b.owner_photo ?? null },
+  }
+  for (const k of ownerKeys) owner[k] = { on: !!ownerProfile[k], v: ownerProfile[k] ?? '' }
+
   return {
-    category: '',
-    categoryOther: '',
+    category: b.category ?? '',
+    categoryOther: b.category_other ?? '',
     items: services.map((s) => s.name),
     bookingModel: 'timed',
     timed,
     capacity: { brk: 10, classes: {} },
     range: { units: {}, rules: {} },
     pricing,
-    location: { province: '', city: b.city ?? '', address: '', pin: null, mode: 'onsite' },
+    location: {
+      province: b.province ?? '',
+      city: b.city ?? '',
+      address: b.address ?? '',
+      pin: b.latitude && b.longitude ? { lat: Number(b.latitude), lng: Number(b.longitude) } : null,
+      mode: b.service_mode || 'onsite',
+    },
     profile: {
       name: b.name,
       slug: b.slug,
-      banner: null,
-      avatar: null,
-      gallery: [],
-      color: '#e8b04b',
-      short: b.description ?? '',
-      long: '',
-      contacts: { phone: '', whatsapp: '', telegram: '', instagram: '', website: '', email: '' },
-      owner: {
-        photo: { on: false, v: null }, name: { on: false, v: '' }, bio: { on: false, v: '' },
-        edu: { on: false, v: '' }, exp: { on: false, v: '' }, license: { on: false, v: '' },
-        phone: { on: false, v: '' }, email: { on: false, v: '' },
-      },
+      banner: b.banner ?? null,
+      avatar: b.avatar ?? null,
+      gallery: b.gallery_images ?? [],
+      color: b.theme_color || '#e8b04b',
+      short: b.short_description ?? '',
+      long: b.description ?? '',
+      contacts: { phone: '', whatsapp: '', telegram: '', instagram: '', website: '', email: '', ...(b.contacts ?? {}) },
+      owner,
     },
   }
 }
