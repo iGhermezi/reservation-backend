@@ -289,6 +289,11 @@ function fromPublicApi(data) {
     category: b.category ?? '',
     categoryOther: b.category_other ?? '',
     items: services.map((s) => s.name),
+        backend: {
+      services: Object.fromEntries(
+        services.map((s) => [s.name, { id: s.id, providers: s.provider_ids ?? [] }]),
+      ),
+    },
     bookingModel: 'timed',
     timed,
     capacity: { brk: 10, classes: {} },
@@ -348,4 +353,26 @@ export async function createBooking(slug, booking) {
     method: 'POST',
     body: JSON.stringify(booking),
   })
+}
+
+/** ساعت‌های آزاد از بک‌اند (date به شکل 2026-12-27) — لیستی مثل ["09:00","09:20"] */
+export async function fetchFreeSlots({ date, provider, service }) {
+  const q = new URLSearchParams({ date, provider, service })
+  const r = await fetch(`/api/v1/free-slots/?${q}`)
+  if (!r.ok) return []
+  const data = await r.json().catch(() => ({}))
+  return data.slots ?? []
+}
+
+/** ثبت رزرو واقعی. login: true یعنی مشتری وارد نشده است */
+export async function createRealBooking({ provider, service, startAt }) {
+  if (!getAccessToken()) return { ok: false, login: true }
+  const r = await apiFetch('/v1/bookings/', {
+    method: 'POST',
+    body: JSON.stringify({ provider, service, start_at: startAt }),
+  })
+  if (r.ok) return { ok: true, booking: await r.json() }
+  if (r.status === 401) return { ok: false, login: true }
+  if (r.status === 409) return { ok: false, message: 'این نوبت دیگر خالی نیست؛ زمان دیگری انتخاب کنید.' }
+  return { ok: false, message: await errorText(r) }
 }

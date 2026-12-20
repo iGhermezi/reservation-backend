@@ -1,6 +1,7 @@
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
-import { createBooking, fetchBookings } from '../../../services/businessApi.js'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { createBooking, fetchBookings, fetchFreeSlots, createRealBooking } from '../../../services/businessApi.js'
 import { monthNames, weekShort, monthLength, firstColumn, today, stamp, parse, pretty, toGregorian, toJalali } from '../../../data/jalali.js'
 import { UNITS, toMin, weekDays } from '../../../data/scheduleRules.js'
 
@@ -8,6 +9,13 @@ const props = defineProps({ page: { type: Object, required: true }, slug: { type
 const pg = props.page
 const model = pg.bookingModel
 const items = pg.items
+const router = useRouter()
+const route = useRoute()
+const sendError = ref('')
+const created = ref(null)
+const remoteSlots = ref([])
+// فقط وقتی صفحه از بک‌اند آمده و مدل «زمانی» است، رزرو واقعی است
+const realMode = model === 'timed' && !!pg.backend
 const fa = (n) => Number(n).toLocaleString('fa-IR')
 const fd = (v) => String(v).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[d])
 const money = (n) => `${fa(n)} تومان`
@@ -29,7 +37,21 @@ const busyAt = (date, a, b) => {
 const t0 = today()
 const nowSt = stamp(t0.y, t0.m, t0.d)
 const s = reactive({ item: items[0] ?? '', unit: '', date: '', slot: '', n: 1, name: '', phone: '', sent: false, vy: t0.y, vm: t0.m })
+const svc = computed(() => pg.backend?.services?.[s.item])
+const providerId = computed(() => svc.value?.providers?.[0])
+const pad2 = (n) => String(n).padStart(2, '0')
+const isoDate = () => {
+  const p = parse(s.date)
+  const g = toGregorian(p.y, p.m, p.d)
+  return `${g.gy}-${pad2(g.gm)}-${pad2(g.gd)}`
+}
+const startIso = () => `${isoDate()}T${pad2(Math.floor(+s.slot / 60))}:${pad2(+s.slot % 60)}:00+03:30`
 
+watch(() => [s.item, s.date], async () => {
+  remoteSlots.value = []
+  if (!realMode || !s.date || !svc.value || !providerId.value) return
+  remoteSlots.value = await fetchFreeSlots({ date: isoDate(), provider: providerId.value, service: svc.value.id })
+})
 const unitsOf = (n) => (model === 'range' ? UNITS.filter((u) => (pg.range.units[n] ?? []).includes(u.id)) : [])
 const units = computed(() => unitsOf(s.item))
 s.unit = unitsOf(s.item)[0]?.id ?? ''
@@ -67,6 +89,7 @@ function go(k) {
 }
 
 const slotList = computed(() => {
+  if (realMode) return remoteSlots.value.map((t) => ({ m: toMin(t), busy: false }))
   if (model === 'timed') {
     const dur = durOf(s.item), end = toMin(T.end), g = T.gap || 0
     const step = tMode === 'fixed' ? dur + g : Math.min(30, dur)
@@ -154,10 +177,26 @@ const summary = computed(() => {
 
 const digits = (v) => String(v).replace(/[۰-۹]/g, (c) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/[٠-٩]/g, (c) => '٠١٢٣٤٥٦٧٨٩'.indexOf(c))
 const phoneOk = computed(() => /^(\+98|0)?9\d{9}$/.test(digits(s.phone).replace(/\s/g, '')))
-const canSend = computed(() => chosen.value && s.name.trim().length > 2 && phoneOk.value)
+const canSend = computed(() => chosen.value && (realMode || (s.name.trim().length > 2 && phoneOk.value)))
 const modelLabel = { timed: tMode === 'fixed' ? 'نوبت‌های از پیش تعیین‌شده' : 'رزرو بر اساس مدت خدمت', range: 'رزرو بازه‌ای', capacity: 'رزرو ظرفیت‌محور' }[model]
 
 async function send() {
+  sendError.value = ''
+  if (realMode) {
+    const res = await createRealBooking({
+      provider: providerId.value,
+      service: svc.value.id,
+      startAt: startIso(),
+    })
+    if (res.login) {
+      router.push({ name: 'login', query: { redirect: route.fullPath } })
+      return
+    }
+    if (!res.ok) { sendError.value = res.message; return }
+    created.value = res.booking
+    s.sent = true
+    return
+  }
   const d = model === 'timed' ? durOf(s.item) : 0
   const b = { item: s.item, date: s.date, s: model === 'timed' ? +s.slot : 0, e: model === 'timed' ? +s.slot + d : 0, name: s.name.trim(), phone: s.phone.trim() }
   try { await createBooking(props.slug, b) } catch { return }
@@ -242,9 +281,10 @@ async function send() {
           <p v-if="!pr.free" class="pp-note">{{ CANCEL[pr.cancel] }}.</p>
           <p v-else class="pp-note">رزرو این مورد رایگان است.</p>
         </div>
-
-        <label class="bk-f">نام و نام‌خانوادگی<input v-model="s.name" type="text" placeholder="نام شما" autocomplete="name" /></label>
-        <label class="bk-f">شماره تماس<input v-model="s.phone" type="tel" inputmode="tel" dir="ltr" placeholder="۰۹۱۲۱۲۳۴۵۶۷" autocomplete="tel" /></label>
+       
+        <label v-if="!realMode" class="bk-f">نام و نام‌خانوادگی<input v-model="s.name" type="text" placeholder="نام شما" autocomplete="name" /></label>
+        <label v-if="!realMode" class="bk-f">شماره تماس<input v-model="s.phone" type="tel" inputmode="tel" dir="ltr" placeholder="۰۹۱۲۱۲۳۴۵۶۷" autocomplete="tel" /></label>
+        <p v-if="sendError" class="pp-note">{{ sendError }}</p>
         <button type="button" class="pp-btn" :disabled="!canSend" @click="send">ثبت درخواست رزرو</button>
       </div>
     </div>
