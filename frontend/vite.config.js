@@ -3,6 +3,14 @@ import { defineConfig } from 'vite'
 
 export default defineConfig({
   plugins: [vue()],
+  build: {
+    rollupOptions: {
+      input: {
+        main: 'index.html',
+        panel: 'panel/index.html',
+      },
+    },
+  },
   server: {
     host: '127.0.0.1',
     port: 5173,
