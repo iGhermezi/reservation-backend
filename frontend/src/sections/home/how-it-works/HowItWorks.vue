@@ -26,7 +26,7 @@ const stageStyle = computed(() => ({
 function startBusiness() {
   if (going.value) return
   going.value = true
-  setTimeout(() => router.push('/business/login'), 520)
+  setTimeout(() => router.push('/business-register'), 520)
 }
 
 let observer = null
@@ -72,7 +72,7 @@ onBeforeUnmount(() => {
 
         <div class="intro__action">
           <RouterLink
-            to="/business/login"
+            to="/business-register"
             class="cta"
             :class="{ 'cta--go': going }"
             @click.prevent="startBusiness"

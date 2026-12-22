@@ -9,7 +9,7 @@ import { normalizePhone } from '../../utils/phone'
 const route = useRoute()
 const router = useRouter()
 
-const mode = ref(route.query.tab === 'business' ? 'business' : 'user')
+const mode = ref(route.query.mode === 'business' ? 'business' : 'user')
 const phone = ref('')
 const password = ref('')
 const showPassword = ref(false)
@@ -86,12 +86,13 @@ async function submitBusiness() {
 
   await login(phone.value, password.value)
 
-  router.push(
-    route.query.redirect || {
-      name: 'business-steps',
-      params: { step: 1 }
-    }
-  )
+  if (route.query.redirect) {
+    router.push(route.query.redirect)
+    return
+  }
+
+  // پنل یک اپ جداست، پس صفحه کامل عوض می‌شود
+  window.location.assign(`${import.meta.env.BASE_URL}panel/`)
 }
 
 async function submit() {
@@ -171,7 +172,8 @@ async function submit() {
                 <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" />
               </svg>
               <input
-                v:value="phone"
+                :value="phone"
+                class="auth-input ltr"
                 type="tel"
                 inputmode="numeric"
                 autocomplete="tel"

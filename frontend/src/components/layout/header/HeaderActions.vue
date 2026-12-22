@@ -13,7 +13,7 @@ import IconArrow from '../../icons/IconArrow.vue'
 
     <span class="actions__sep" aria-hidden="true"></span>
 
-    <RouterLink to="/business/login" class="actions__business" aria-label="ورود کسب‌وکار">
+    <RouterLink :to="{ name: 'login', query: { mode: 'business' } }" class="actions__business" aria-label="ورود کسب‌وکار">
       <IconStore class="actions__icon actions__icon--store" />
       <span class="actions__text">ورود کسب‌وکار</span>
       <IconArrow class="actions__arrow" />

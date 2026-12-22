@@ -20,7 +20,7 @@ async function finish() {
   const saved = await publishPage()
   busy.value = false
   if (!saved) err.value = publishPage.lastError || 'ذخیره‌ی صفحه ممکن نشد، دوباره تلاش کنید.'
-  else router.push({ name: 'business-preview' })
+  else window.location.assign(`${import.meta.env.BASE_URL}panel/`)
 }
 
 const fa = (n) => Number(n).toLocaleString('fa-IR')
