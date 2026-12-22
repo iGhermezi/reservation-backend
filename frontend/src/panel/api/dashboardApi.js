@@ -7,7 +7,7 @@
 //  - مدل رزرو (زمانی/ظرفیتی)، فاصلهٔ بین نوبت‌ها، تأیید دستی، شرایط لغو، قوانین رزرو
 //  - علت تعطیلی/مسدودی و تکرار آن، تنظیمات اختصاصی یک روز
 //  - اطلاعات حساب، تغییر رمز با رمز فعلی، ورود دو مرحله‌ای
-import * as fake from './dashboardApi.fake.js'
+
 import * as M from '../data/bookingsModel.js'
 import { DEFAULT_RULES, minToStr } from '../data/schedule.js'
 import { pageEditOf, pageIssues, profileDefaults } from '../data/pageModel.js'
@@ -443,9 +443,4 @@ const real = {
   },
   async markNotificationsRead() { return { ok: true } },
 }
-
-const useDemo = () => {
-  const q = new URLSearchParams(window.location.search)
-  return q.has('scenario') || q.get('demo') === '1'
-}
-export const dashboardApi = new Proxy(real, { get: (t, k) => (useDemo() ? fake.dashboardApi : t)[k] })
+export const dashboardApi = real
