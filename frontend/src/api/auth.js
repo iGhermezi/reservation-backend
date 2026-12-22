@@ -88,7 +88,11 @@ export async function registerBusiness({ owner_name, business_name, phone }) {
   const [first_name, ...rest] = owner_name.trim().split(/\s+/)
   const last_name = rest.join(' ')
 
+  try {
   await register(phone, first_name, last_name)
+} catch (e) {
+  if (e.status !== 400) throw e // شماره قبلاً ثبت شده؛ با کد پیامکی ادامه می‌دهیم
+}
   sessionStorage.setItem(
     PENDING_BUSINESS_KEY,
     JSON.stringify({ name: business_name }),

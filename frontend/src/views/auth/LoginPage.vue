@@ -3,7 +3,8 @@
 import { ref, computed, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AuthShell from '../../components/auth/AuthShell.vue'
-import { requestOtp, login } from '../../api/auth'
+import { requestOtp, login, logout } from '../../api/auth'
+import { apiFetch } from '../../api/http'
 import { normalizePhone } from '../../utils/phone'
 
 const route = useRoute()
@@ -84,13 +85,31 @@ async function submitBusiness() {
     return
   }
 
-  await login(phone.value, password.value)
+  try {
+    await login(phone.value, password.value)
+  } catch (e) {
+    if (e.status === 400 || e.status === 401) {
+      throw new Error('حساب کاربری با این شماره و رمز پیدا نشد.')
+    }
+    throw e
+  }
 
   if (route.query.redirect) {
     router.push(route.query.redirect)
     return
   }
 
+  const r = await apiFetch('/v1/businesses/')
+  if (!r.ok) throw new Error('دریافت اطلاعات کسب‌وکار ممکن نشد.')
+  const data = await r.json()
+  const list = data.results ?? data
+
+  if (!list.length) {
+    logout()
+    throw new Error('شما حساب کاربری کسب‌وکار ندارید.')
+  }
+
+  localStorage.setItem('taima_business_id', String(list[0].id))
   // پنل یک اپ جداست، پس صفحه کامل عوض می‌شود
   window.location.assign(`${import.meta.env.BASE_URL}panel/`)
 }
