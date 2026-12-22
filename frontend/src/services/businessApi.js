@@ -251,6 +251,7 @@ export async function publishPage() {
   // ساخت واقعی روی بک‌اند
   try {
     const result = await createRemoteBusiness(copy)
+      localStorage.setItem('taima_business_id', String(created.id))
     publishPage.lastError = result.ok ? '' : result.message
     return result.ok
   } catch (e) {

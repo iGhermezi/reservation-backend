@@ -32,6 +32,7 @@ async function post(path, payload, authenticated = false) {
 }
 
 function saveTokens(data) {
+  localStorage.removeItem('taima_business_id')
   if (data.access) localStorage.setItem(TOKEN_KEY, data.access)
   if (data.refresh) localStorage.setItem(REFRESH_KEY, data.refresh)
 }
