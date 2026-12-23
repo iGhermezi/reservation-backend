@@ -45,9 +45,7 @@ const imageFailed = ref(false)
         </p>
 
         <RouterLink
-          :to="`/listings/${listing.id}`"
-          class="card__button"
-          aria-label="مشاهده جزئیات"
+          :to="`/b/${listing.pageSlug ?? `demo-${listing.id}`}`"
         >
           <span class="card__button-text">مشاهده جزئیات</span>
           <IconChevronLeft class="card__button-icon" />

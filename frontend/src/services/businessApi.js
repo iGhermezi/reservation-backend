@@ -1,7 +1,7 @@
 import { draft } from '../stores/setupDraft.js'
 import { getAccessToken } from '../api/auth.js'
 import { apiFetch } from '../api/http.js'
-
+import { fakePage } from './fakeApi.js'
 // مثل listingsApi: تا وقتی بک‌اند آماده نیست از mock استفاده می‌شود.
 // برای API واقعی در .env بنویس: VITE_USE_MOCK=false
 const useMock = import.meta.env.VITE_USE_MOCK !== 'false'
@@ -337,6 +337,7 @@ function fromPublicApi(data) {
 
 /** گرفتن صفحه‌ی عمومی با slug — اول از بک‌اند، اگر نبود از نسخهٔ آزمایشی؛ اگر هیچ‌کدام null */
 export async function fetchPage(slug) {
+    if (slug.startsWith('demo-')) return fakePage(slug)
   try {
     const response = await fetch(`/api/v1/public/businesses/${encodeURIComponent(slug)}/`)
     if (response.ok) return fromPublicApi(await response.json())
@@ -389,4 +390,4 @@ export async function createRealBooking({ provider, service, startAt }) {
   if (r.status === 401) return { ok: false, login: true }
   if (r.status === 409) return { ok: false, message: 'این نوبت دیگر خالی نیست؛ زمان دیگری انتخاب کنید.' }
   return { ok: false, message: await errorText(r) }
-}
+}

@@ -114,7 +114,7 @@ const hasDistance = computed(
         {{ listing.location }}<template v-if="hasDistance">، {{ formatNumber(listing.distanceKm) }} کیلومتر</template>
       </p>
 
-      <RouterLink :to="`/listings/${listing.id}`" class="pop__button">
+      <RouterLink :to="`/b/${listing.pageSlug ?? `demo-${listing.id}`}`">
         رزرو کنید
         <IconChevronLeft class="pop__button-icon" />
       </RouterLink>

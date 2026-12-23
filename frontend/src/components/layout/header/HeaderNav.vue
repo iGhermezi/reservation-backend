@@ -25,7 +25,7 @@ useClickOutside(dropdownRoot, () => {
     </RouterLink>
 
     <div
-      v-if="!['about', 'legal'].includes(route.name)"
+      v-if="!['about', 'legal', 'public-page'].includes(route.name)"
       ref="dropdownRoot"
       class="nav__dropdown"
       @mouseenter="menuOpen = true"

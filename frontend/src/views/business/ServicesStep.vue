@@ -1,15 +1,27 @@
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, reactive, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import SetupFrame from '../../components/business/setup/SetupFrame.vue'
-import { draft, suggestions } from '../../stores/setupDraft.js'
+import { draft, suggestions as localSuggestions } from '../../stores/setupDraft.js'
 
 const router = useRouter()
 const text = ref('')
 const open = ref(false)
 const active = ref(0)
 const box = ref(null)
+const suggestions = reactive({ ...localSuggestions })
 
+onMounted(async () => {
+  try {
+    const r = await fetch('/api/v1/business-categories/')
+    if (!r.ok) return
+    for (const c of await r.json()) {
+      if (c.suggestions?.length) suggestions[c.id] = c.suggestions
+    }
+  } catch {
+   
+  }
+})
 const clean = (s) => s.trim().replace(/\s+/g, ' ')
 const has = (s) => draft.items.some((x) => x === clean(s))
 const pool = computed(() => (suggestions[draft.category] ?? Object.values(suggestions).flat()).filter((s) => !has(s)))

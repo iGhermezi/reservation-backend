@@ -6,7 +6,8 @@ import 'leaflet/dist/leaflet.css'
 import BookingBox from '../../components/business/public/BookingBox.vue'
 import { UNITS, weekDays } from '../../data/scheduleRules.js'
 import '../../components/business/public/public.css'
-
+import StarRating from '../../components/business/public/StarRating.vue'
+import AppHeader from '../../components/layout/header/AppHeader.vue'
 const props = defineProps({
   mode: { type: String, default: 'public' },
   slug: { type: String, default: '' },
@@ -118,6 +119,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); map?.remov
 
 <template>
   <div class="pp-shell" dir="rtl" :style="{ '--ac': accent, '--ink': ink }">
+    <AppHeader v-if="mode === 'public'" class="pp-top" />
     <div v-if="mode === 'preview'" class="pp-bar">
       <span><i /> پیش‌نمایش صفحه‌ای که مشتری می‌بیند</span>
       <div>
@@ -198,6 +200,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); map?.remov
           </article>
 
           <BookingBox :page="page" :slug="pf.slug" style="--i: 4" />
+          <StarRating v-if="mode === 'public'" :slug="pf.slug" />
         </div>
       </div>
     </div>
