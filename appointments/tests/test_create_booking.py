@@ -1,4 +1,4 @@
-from datetime import date, time, datetime, timedelta
+from datetime import datetime, time, timedelta
 
 from django.test import TestCase
 from django.utils import timezone
@@ -7,7 +7,12 @@ from accounts.models import User
 from appointments.models import Appointment
 from appointments.services.create_booking import BookingValidationError, SlotTakenError, create_booking
 from businesses.models import Business, Membership
-from catalog.models import Service, Provider, WorkingHour
+from catalog.models import (
+    CustomFieldDefinition,
+    Service,
+    Provider,
+    WorkingHour,
+)
 
 
 class CreateBookingTests(TestCase):
@@ -41,7 +46,14 @@ class CreateBookingTests(TestCase):
             start_time=time(9, 0),
             end_time=time(12, 0),
         )
-        self.start = timezone.make_aware(datetime(2026, 11, 28, 10, 0))
+        today = timezone.localdate()
+        days_until_saturday = (5 - today.weekday()) % 7 or 7
+        self.start = timezone.make_aware(
+            datetime.combine(
+                today + timedelta(days=days_until_saturday),
+                time(10, 0),
+            )
+        )
 
     def test_booking_creates_held_appointment(self):
         appt = create_booking(
@@ -103,7 +115,7 @@ class CreateBookingTests(TestCase):
                 customer=self.user,
                 provider_id=other_provider.id,
                 service=self.service,
-                start_at=timezone.make_aware(datetime(2026, 11, 28, 10, 0)),
+                start_at=self.start,
             )
 
     def test_booking_inactive_service_fails(self):
@@ -114,7 +126,7 @@ class CreateBookingTests(TestCase):
                 customer=self.user,
                 provider_id=self.provider.id,
                 service=self.service,
-                start_at=timezone.make_aware(datetime(2026, 11, 28, 10, 0)),
+                start_at=self.start,
             )
 
     def test_booking_past_date_fails(self):
@@ -123,7 +135,7 @@ class CreateBookingTests(TestCase):
                 customer=self.user,
                 provider_id=self.provider.id,
                 service=self.service,
-                start_at=timezone.make_aware(datetime(2026, 11, 14, 10, 0)),
+                start_at=timezone.now() - timedelta(hours=1),
             )
 
     def test_flexible_booking_invalid_duration_fails(self):
@@ -168,4 +180,21 @@ class CreateBookingTests(TestCase):
             create_booking(
                 customer=self.user, provider_id=self.provider.id,
                 service=group, start_at=self.start,
+            )
+
+    def test_huge_numeric_custom_value_returns_validation_error(self):
+        CustomFieldDefinition.objects.create(
+            service=self.service,
+            key="companions",
+            label="همراهان",
+            field_type="number",
+            unit_price=100,
+        )
+        with self.assertRaises(BookingValidationError):
+            create_booking(
+                customer=self.user,
+                provider_id=self.provider.id,
+                service=self.service,
+                start_at=self.start,
+                custom_values={"companions": 1000000000},
             )

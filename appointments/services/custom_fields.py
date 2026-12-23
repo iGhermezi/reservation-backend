@@ -34,6 +34,8 @@ def validate_custom_values(service, values):
                 raise ValueError(f"فیلد {definition.label} باید عدد صحیح باشد")
             if value < 0:
                 raise ValueError(f"فیلد {definition.label} نمی‌تواند منفی باشد")
+            if value > 1000000:
+                raise ValueError(f"فیلد {definition.label} بیش از حد بزرگ است")
         elif field_type == "choice":
             if value not in definition.choices:
                 raise ValueError(f"مقدار فیلد {definition.label} معتبر نیست")
@@ -82,4 +84,6 @@ def calculate_final_price(service, values, addon_ids=None):
 
     if total <= 0:
         raise ValueError("قیمت نهایی باید بیشتر از صفر باشد")
+    if total > Decimal("9999999999"):
+        raise ValueError("قیمت نهایی بیش از حد مجاز است")
     return total

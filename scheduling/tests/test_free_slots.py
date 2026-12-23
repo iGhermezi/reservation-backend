@@ -41,7 +41,11 @@ class FreeSlotsTests(TestCase):
             start_time=time(9, 0),
             end_time=time(12, 0),
         )
-        self.day = date(2026, 11, 28)  # شنبه
+        today = timezone.localdate()
+        days_until_saturday = (5 - today.weekday()) % 7
+        if days_until_saturday == 0:
+            days_until_saturday = 7
+        self.day = today + timedelta(days=days_until_saturday)
 
     def test_free_slots_without_appointments(self):
         slots = get_free_slots(self.provider, self.service, self.day)
@@ -56,8 +60,8 @@ class FreeSlotsTests(TestCase):
             customer=self.user,
             provider=self.provider,
             service=self.service,
-            start_at=timezone.make_aware(datetime(2026, 11, 28, 10, 0)),
-            end_at=timezone.make_aware(datetime(2026, 11, 28, 10, 30)),
+            start_at=timezone.make_aware(datetime.combine(self.day, time(10, 0))),
+            end_at=timezone.make_aware(datetime.combine(self.day, time(10, 30))),
             duration_minutes=30,
             price_final=100000,
             deposit_amount=0,
@@ -74,11 +78,13 @@ class FreeSlotsTests(TestCase):
             datetime.combine(timezone.localdate(), time(9, 45))
         )
         weekday = (fixed_now.date().weekday() + 2) % 7
-        WorkingHour.objects.create(
+        WorkingHour.objects.update_or_create(
             provider=self.provider,
             weekday=weekday,
-            start_time=time(9, 0),
-            end_time=time(12, 0),
+            defaults={
+                "start_time": time(9, 0),
+                "end_time": time(12, 0),
+            },
         )
 
         with patch("scheduling.services.free_slots.timezone.now", return_value=fixed_now):
@@ -103,14 +109,39 @@ class FreeSlotsTests(TestCase):
             ["09:00", "09:30", "10:00", "10:30", "11:00", "11:30"],
         )
 
+    def test_full_day_time_off_blocks_every_slot(self):
+        TimeOff.objects.create(
+            provider=self.provider,
+            date=self.day,
+        )
+
+        slots = get_free_slots(self.provider, self.service, self.day)
+
+        self.assertEqual(slots, [])
+
+    def test_hourly_time_off_blocks_only_covered_slots(self):
+        TimeOff.objects.create(
+            provider=self.provider,
+            date=self.day,
+            start_time=time(10),
+            end_time=time(11),
+        )
+
+        slots = get_free_slots(self.provider, self.service, self.day)
+
+        self.assertEqual(
+            [slot.strftime("%H:%M") for slot in slots],
+            ["09:00", "09:30", "11:00", "11:30"],
+        )
+
     def test_expired_hold_does_not_block_slot(self):
         Appointment.objects.create(
             business=self.business,
             customer=self.user,
             provider=self.provider,
             service=self.service,
-            start_at=timezone.make_aware(datetime(2026, 11, 28, 10, 0)),
-            end_at=timezone.make_aware(datetime(2026, 11, 28, 10, 30)),
+            start_at=timezone.make_aware(datetime.combine(self.day, time(10, 0))),
+            end_at=timezone.make_aware(datetime.combine(self.day, time(10, 30))),
             duration_minutes=30,
             price_final=100000,
             deposit_amount=0,
@@ -128,8 +159,8 @@ class FreeSlotsTests(TestCase):
             customer=self.user,
             provider=self.provider,
             service=self.service,
-            start_at=timezone.make_aware(datetime(2026, 11, 28, 10, 0)),
-            end_at=timezone.make_aware(datetime(2026, 11, 28, 10, 30)),
+            start_at=timezone.make_aware(datetime.combine(self.day, time(10, 0))),
+            end_at=timezone.make_aware(datetime.combine(self.day, time(10, 30))),
             duration_minutes=30,
             price_final=100000,
             deposit_amount=0,
@@ -173,8 +204,8 @@ class FreeSlotsTests(TestCase):
             customer=self.user,
             provider=self.provider,
             service=group,
-            start_at=timezone.make_aware(datetime(2026, 11, 28, 10, 0)),
-            end_at=timezone.make_aware(datetime(2026, 11, 28, 10, 30)),
+            start_at=timezone.make_aware(datetime.combine(self.day, time(10, 0))),
+            end_at=timezone.make_aware(datetime.combine(self.day, time(10, 30))),
             duration_minutes=30,
             price_final=100000,
             deposit_amount=0,
@@ -182,3 +213,41 @@ class FreeSlotsTests(TestCase):
         )
         slots = get_free_slots(self.provider, group, self.day)
         self.assertIn("10:00", [s.strftime("%H:%M") for s in slots])
+
+
+        
+    def test_appointment_started_previous_day_blocks_overlapping_slot(self):
+        # ساعات کاری روز موردنظر: نیمه‌شب تا ۳ بامداد
+        WorkingHour.objects.create(
+            provider=self.provider,
+            weekday=(self.day.weekday() + 2) % 7,
+            start_time=time(0, 0),
+            end_time=time(3, 0),
+        )
+
+        # نوبت از روز قبل شروع شده و تا نیمه‌شب روز موردنظر ادامه دارد.
+        Appointment.objects.create(
+            business=self.business,
+            customer=self.user,
+            provider=self.provider,
+            service=self.service,
+            start_at=timezone.make_aware(
+                datetime.combine(self.day - timedelta(days=1), time(23, 45))
+            ),
+            end_at=timezone.make_aware(
+                datetime.combine(self.day, time(0, 30))
+            ),
+            duration_minutes=30,
+            price_final=100000,
+            deposit_amount=0,
+            status=Appointment.Status.CONFIRMED,
+        )
+
+        slots = get_free_slots(
+            self.provider,
+            self.service,
+            self.day,
+        )
+
+        self.assertNotIn(time(0, 0), slots)
+        self.assertIn(time(0, 30), slots)

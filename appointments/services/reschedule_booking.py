@@ -6,7 +6,8 @@ from django.utils import timezone
 from appointments.models import Appointment, AppointmentLog
 from appointments.services.create_booking import SlotTakenError
 from appointments.services.log import log_appointment
-from catalog.models import Provider
+from catalog.models import Provider, Service
+from businesses.models import Business
 from scheduling.services.free_slots import get_free_slots
 
 
@@ -72,12 +73,26 @@ def reschedule_appointment(appointment, by_user, new_start_at):
             provider = Provider.objects.select_for_update().get(
                 id=locked.provider_id
             )
+            business = Business.objects.select_for_update().get(
+                pk=locked.business_id
+            )
+            service = Service.objects.select_for_update().get(pk=locked.service_id)
+            if (
+                provider.business_id != service.business_id
+                or not business.is_active
+                or not provider.is_active
+                or not service.is_active
+                or not service.providers.filter(pk=provider.pk).exists()
+            ):
+                raise RescheduleValidationError(
+                    "این خدمت یا ارائه‌دهنده برای رزرو فعال نیست"
+                )
             new_end_at = new_start_at + timedelta(minutes=locked.duration_minutes)
 
             local = timezone.localtime(new_start_at)
             free = get_free_slots(
                 provider,
-                locked.service,
+                service,
                 local.date(),
                 duration_minutes=locked.duration_minutes,
                 exclude_appointment_id=locked.pk,
@@ -99,6 +114,12 @@ def reschedule_appointment(appointment, by_user, new_start_at):
             if locked.status == Appointment.Status.HELD:
                 locked.occupies_until = now + timedelta(minutes=10)
                 update_fields.append("occupies_until")
+            if locked.review_deadline_at is not None:
+                locked.review_deadline_at = min(
+                    locked.review_deadline_at,
+                    new_start_at,
+                )
+                update_fields.append("review_deadline_at")
             locked.save(update_fields=update_fields)
             log_appointment(
                 locked,

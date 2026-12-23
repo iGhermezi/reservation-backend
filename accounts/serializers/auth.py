@@ -7,6 +7,7 @@ from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from accounts.models import User
+from accounts.services.login_attempts import authenticate_with_failed_login_limit
 from accounts.services.phone import normalize_phone
 
 
@@ -74,6 +75,7 @@ class SetPasswordSerializer(serializers.Serializer):
 
 class LoginSerializer(TokenObtainPairSerializer):
     def validate(self, attrs):
+        attrs[self.username_field] = normalize_phone(attrs[self.username_field])
         user = authenticate(
             request=self.context.get("request"),
             **{

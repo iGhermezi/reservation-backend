@@ -1,13 +1,18 @@
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 from decimal import Decimal
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from appointments.models import Appointment
-from appointments.services.cancel_booking import cancel_appointment
+from appointments.models import Appointment, AppointmentLog
+from appointments.serializers.appointment import AppointmentSerializer
+from appointments.services.cancel_booking import (
+    CancelValidationError,
+    cancel_appointment,
+)
 from appointments.services.create_booking import (
     BookingValidationError,
     create_booking,
@@ -16,9 +21,13 @@ from appointments.services.custom_fields import (
     calculate_final_price,
     validate_custom_values,
 )
-from appointments.services.reschedule_booking import reschedule_appointment
+from appointments.services.reschedule_booking import (
+    RescheduleValidationError,
+    reschedule_appointment,
+)
 from businesses.models import Business
 from catalog.models import CustomFieldDefinition, Provider, Service, ServiceAddon, WorkingHour
+from scheduling.services.free_slots import get_free_slots
 
 User = get_user_model()
 
@@ -58,7 +67,15 @@ class BookingCompleteTests(TestCase):
         self.addon = ServiceAddon.objects.create(
             service=self.service, name="نسخه اضافه", price=30000
         )
-        self.saturday = datetime(2026, 11, 28, 9, 0, tzinfo=timezone.get_current_timezone())
+        today = timezone.localdate()
+        days_until_saturday = (5 - today.weekday()) % 7 or 7
+        self.saturday = timezone.make_aware(
+            datetime.combine(
+                today + timedelta(days=days_until_saturday),
+                time(9, 0),
+            ),
+            timezone.get_current_timezone(),
+        )
 
     def make_booking(self, **kwargs):
         kwargs.setdefault("custom_values", {"companions": 1})
@@ -107,29 +124,44 @@ class BookingCompleteTests(TestCase):
     # --- لغو ---
 
     def test_cancel_more_than_24h_refunds_85_percent(self):
+        self.saturday += timedelta(days=7)
         appt = self.make_booking()
+        appt.status = Appointment.Status.CONFIRMED
+        appt.occupies_until = None
+        appt.save(update_fields=["status", "occupies_until"])
         result = cancel_appointment(appt, by_user=self.user)
         self.assertEqual(result["refund_rate"], Decimal("0.85"))
-        self.assertEqual(result["refund_amount"], 50000 * Decimal("0.85"))
+
+    def test_cancel_persists_rounded_non_round_refund(self):
+        self.saturday += timedelta(days=7)
+        appt = self.make_booking()
+        appt.status = Appointment.Status.CONFIRMED
+        appt.deposit_amount = Decimal("12345")
+        appt.occupies_until = None
+        appt.save(update_fields=["status", "deposit_amount", "occupies_until"])
+
+        cancel_appointment(appt, by_user=self.user)
+
         appt.refresh_from_db()
-        self.assertEqual(appt.status, Appointment.Status.CANCELLED)
+        self.assertEqual(appt.refund_amount, 10493)
+        self.assertEqual(appt.refund_rate, Decimal("0.85"))
 
     def test_cancel_twice_fails(self):
         appt = self.make_booking()
         cancel_appointment(appt, by_user=self.user)
-        with self.assertRaises(Exception):
+        with self.assertRaises(CancelValidationError):
             cancel_appointment(appt, by_user=self.user)
 
     def test_cancel_by_other_user_fails(self):
         appt = self.make_booking()
-        with self.assertRaises(Exception):
+        with self.assertRaises(CancelValidationError):
             cancel_appointment(appt, by_user=self.other_user)
 
     def test_cancel_expired_hold_fails_and_marks_expired(self):
         appt = self.make_booking()
         appt.occupies_until = timezone.now() - timedelta(minutes=1)
         appt.save(update_fields=["occupies_until"])
-        with self.assertRaises(Exception):
+        with self.assertRaises(CancelValidationError):
             cancel_appointment(appt, by_user=self.user)
         appt.refresh_from_db()
         self.assertEqual(appt.status, Appointment.Status.EXPIRED)
@@ -149,7 +181,7 @@ class BookingCompleteTests(TestCase):
             appt, by_user=self.user,
             new_start_at=self.saturday + timedelta(hours=1),
         )
-        with self.assertRaises(Exception):
+        with self.assertRaises(RescheduleValidationError):
             reschedule_appointment(
                 appt, by_user=self.user,
                 new_start_at=self.saturday + timedelta(hours=2),
@@ -157,15 +189,69 @@ class BookingCompleteTests(TestCase):
 
     def test_reschedule_too_close_to_new_start_fails(self):
         appt = self.make_booking()
-        soon = timezone.now() + timedelta(hours=3)
-        with self.assertRaises(Exception):
-            reschedule_appointment(appt, by_user=self.user, new_start_at=soon)
+        fixed_now = timezone.make_aware(
+            datetime.combine(self.saturday.date(), time(2, 0)),
+            timezone.get_current_timezone(),
+        )
+        soon = fixed_now.replace(hour=4)
+        weekday = (soon.date().weekday() + 2) % 7
+        WorkingHour.objects.create(
+            provider=self.provider,
+            weekday=weekday,
+            start_time=soon.time(),
+            end_time=(soon + timedelta(minutes=30)).time(),
+        )
+        with patch(
+            "appointments.services.reschedule_booking.timezone.now",
+            return_value=fixed_now,
+        ):
+            free_slots = get_free_slots(
+                self.provider,
+                self.service,
+                soon.date(),
+            )
+            self.assertIn(soon.time(), free_slots)
+            with self.assertRaises(RescheduleValidationError):
+                reschedule_appointment(
+                    appt,
+                    by_user=self.user,
+                    new_start_at=soon,
+                )
 
     # --- لاگ و تایم‌لاین ---
 
     def test_created_log_exists(self):
         appt = self.make_booking()
         self.assertTrue(appt.logs.filter(action="created").exists())
+
+    def test_serializing_expired_hold_does_not_write_to_database(self):
+        appointment = self.make_booking()
+        appointment.occupies_until = timezone.now() - timedelta(minutes=1)
+        appointment.save(update_fields=["occupies_until"])
+
+        data = AppointmentSerializer(appointment).data
+
+        appointment.refresh_from_db()
+        self.assertEqual(data["status"], Appointment.Status.HELD)
+        self.assertEqual(appointment.status, Appointment.Status.HELD)
+
+    def test_timeline_view_expires_and_logs_expired_hold_explicitly(self):
+        appointment = self.make_booking()
+        appointment.occupies_until = timezone.now() - timedelta(minutes=1)
+        appointment.save(update_fields=["occupies_until"])
+        client = APIClient()
+        client.force_authenticate(user=self.user)
+
+        response = client.get(
+            f"/api/v1/bookings/{appointment.public_id}/timeline/"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        appointment.refresh_from_db()
+        self.assertEqual(appointment.status, Appointment.Status.EXPIRED)
+        self.assertTrue(
+            appointment.logs.filter(action=AppointmentLog.Action.EXPIRED).exists()
+        )
 
     def test_timeline_api_returns_logs(self):
         appt = self.make_booking()

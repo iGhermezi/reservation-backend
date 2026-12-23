@@ -177,3 +177,17 @@ class AuthFlowTests(TestCase):
 
         self.assertEqual(response.status_code, 401)
         self.assertNotIn("access", response.data)
+
+    def test_login_normalizes_local_phone_format(self):
+        User.objects.create_user(
+            "+989123456789",
+            password="SecurePassword!123",
+            account_state=User.AccountState.VERIFIED,
+        )
+
+        response = APIClient().post(
+            "/api/v1/auth/login/",
+            {"phone_number": "09123456789", "password": "SecurePassword!123"},
+        )
+
+        self.assertEqual(response.status_code, 200)

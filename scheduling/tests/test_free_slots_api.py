@@ -1,4 +1,4 @@
-from datetime import date, time
+from datetime import date, time, timedelta
 
 from django.utils import timezone
 from rest_framework.test import APITestCase
@@ -41,11 +41,15 @@ class FreeSlotsApiTests(APITestCase):
             step_minutes=30,
         )
         self.flexible.providers.add(self.provider)
+        today = timezone.localdate()
+        days_until_saturday = (5 - today.weekday()) % 7 or 7
+        self.saturday = today + timedelta(days=days_until_saturday)
 
     def test_free_slots_api_respects_duration_minutes(self):
         url = (
             f"/api/v1/free-slots/?provider={self.provider.id}"
-            f"&service={self.flexible.id}&date=2026-11-28&duration_minutes=60"
+            f"&service={self.flexible.id}&date={self.saturday.isoformat()}"
+            "&duration_minutes=60"
         )
         response = self.client.get(url)
         self.assertEqual(response.status_code, 200)
@@ -53,3 +57,34 @@ class FreeSlotsApiTests(APITestCase):
             response.json()["slots"],
             ["09:00", "09:30", "10:00", "10:30", "11:00"],
         )
+
+    def test_cross_business_provider_service_link_returns_no_slots(self):
+        other_business = Business.objects.create(
+            name="Other business",
+            slug="other-free-slots-business",
+            city="Tehran",
+        )
+        provider = Provider.objects.create(
+            business=other_business,
+            display_name="Other provider",
+        )
+        WorkingHour.objects.create(
+            provider=provider,
+            weekday=0,
+            start_time=time(9),
+            end_time=time(12),
+        )
+        self.flexible.providers.add(provider)
+
+        response = self.client.get(
+            "/api/v1/free-slots/",
+            {
+                "provider": provider.pk,
+                "service": self.flexible.pk,
+                "date": self.saturday.isoformat(),
+                "duration_minutes": 60,
+            },
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertNotIn("slots", response.json())
