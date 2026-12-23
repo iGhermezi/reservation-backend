@@ -7,7 +7,6 @@
 //  - مدل رزرو (زمانی/ظرفیتی)، فاصلهٔ بین نوبت‌ها، تأیید دستی، شرایط لغو، قوانین رزرو
 //  - علت تعطیلی/مسدودی و تکرار آن، تنظیمات اختصاصی یک روز
 //  - اطلاعات حساب، تغییر رمز با رمز فعلی، ورود دو مرحله‌ای
-
 import * as M from '../data/bookingsModel.js'
 import { DEFAULT_RULES, minToStr } from '../data/schedule.js'
 import { pageEditOf, pageIssues, profileDefaults } from '../data/pageModel.js'
@@ -357,14 +356,14 @@ const real = {
     const raw = await loadAll()
     return { draft: buildDraft(raw, localOf(raw.id)), payments: await loadReceipts(raw.id) }
   },
-  async decidePayment(id, decision, reason = '') {
+  async decidePayment(id, decision, reason = '', amount = 0) {
     const bid = await businessId()
     const p = (await loadReceipts(bid)).find((x) => x.id === id)
     if (!p || p.status !== 'pending') throw new Error('این پرداخت قبلاً بررسی شده است.')
     if (decision === 'approve') {
-      if (!(p.amount >= 1)) throw new Error('مبلغ بیعانه در لیست رسیدها نیست؛ بک‌اند باید مبلغ و مشخصات رزرو را در رسیدها بدهد.')
-      await send('POST', `/businesses/${bid}/receipts/${id}/approve/`, { verified_amount: p.amount })
-      return { ...p, status: 'approved' }
+      if (!(amount >= 1)) throw new Error('برای تأیید، مبلغ واریزی را در بخش «مالی و پرداخت‌ها» وارد کنید.')
+      await send('POST', `/businesses/${bid}/receipts/${id}/approve/`, { verified_amount: amount })
+      return { ...p, amount, status: 'approved' }
     }
     await send('POST', `/businesses/${bid}/receipts/${id}/reject/`, { reason: reason || 'رد شد' })
     return { ...p, status: 'rejected', reason }
@@ -443,4 +442,5 @@ const real = {
   },
   async markNotificationsRead() { return { ok: true } },
 }
+
 export const dashboardApi = real

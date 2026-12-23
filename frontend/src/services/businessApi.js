@@ -172,6 +172,18 @@ async function sendCatalog(id, copy) {
   }
 }
 
+// چیزهایی که بک‌اند هنوز فیلدش را ندارد؛ پنل از همین‌جا می‌خواند (فقط در همین مرورگر)
+function rememberLocal(id, copy) {
+  const all = JSON.parse(localStorage.getItem('taima_panel_local') || '{}')
+  all[id] = {
+    ...all[id],
+    bookingModel: copy.bookingModel || 'timed',
+    gap: copy.timed?.gap || 0,
+    cancel: Object.fromEntries(copy.items.map((n) => [n, copy.pricing[n]?.cancel ?? null])),
+  }
+  localStorage.setItem('taima_panel_local', JSON.stringify(all))
+}
+
 // ساخت کسب‌وکار روی بک‌اند واقعی (نیاز به توکن ورود)
 async function createRemoteBusiness(copy) {
   if (!getAccessToken()) return { ok: false, message: 'ابتدا وارد حساب خود شوید.' }
@@ -226,13 +238,14 @@ async function createRemoteBusiness(copy) {
   }
 
   const created = await response.json()
-localStorage.setItem('taima_business_id', String(created.id))
+  localStorage.setItem('taima_business_id', String(created.id))
+  rememberLocal(created.id, copy)
 
   const imageError = await uploadImages(created.id, copy)
-  if (imageError) return { ok: false, message: `کسب‌وکار ساخته شد ولی ${imageError}` }
-
   const catalogError = await sendCatalog(created.id, copy)
-  if (catalogError) return { ok: false, message: `کسب‌وکار ساخته شد ولی ${catalogError}` }
+  // کسب‌وکار ساخته شده؛ تلاش دوباره «آدرس تکراری» می‌دهد، پس وارد پنل می‌شویم و آنجا هشدار می‌دهیم
+  const problems = [imageError, catalogError].filter(Boolean).join(' | ')
+  if (problems) sessionStorage.setItem('taima_publish_warning', `کسب‌وکار ساخته شد ولی ${problems}`)
   return { ok: true }
 }
 

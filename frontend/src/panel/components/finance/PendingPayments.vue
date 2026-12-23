@@ -31,7 +31,7 @@ const when = (w) => `${F.dateFa(w.dn)}${w.start != null ? ` · ${hhmm(w.start)}`
           <div><dt>زمان رزرو</dt><dd>{{ when(p.when) }}</dd></div>
           <div><dt>ارسال رسید</dt><dd>{{ F.dateTimeFa(p.at) }}</dd></div>
         </dl>
-        <PaymentActions :busy="busyId === p.id" @approve="emit('approve', p.id)" @reject="(r) => emit('reject', p.id, r)" />
+        <PaymentActions :busy="busyId === p.id" @approve="(a) => emit('approve', p.id, a)" @reject="(r) => emit('reject', p.id, r)" />
       </div>
     </article>
   </div>

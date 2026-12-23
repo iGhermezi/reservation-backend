@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
+import { toast } from '../composables/toast.js'
 import * as M from '../data/bookingsModel.js'
 import { cfgFromDraft, tableKind } from '../data/draftAdapter.js'
 import { dashboardApi } from '../api/dashboardApi.js'
@@ -15,15 +16,16 @@ const { fa, wdOf, jOf } = M
 const today = M.todayDn()
 
 const ready = ref(false)
+const loadError = ref('')
 const cfg = ref(null)
 const bookings = ref([])
 const closures = ref([])
 const blocks = ref([])
 const days = ref({})
 
-const loadError = ref('')
-
 onMounted(async () => {
+  const warning = sessionStorage.getItem('taima_publish_warning')
+  if (warning) { sessionStorage.removeItem('taima_publish_warning'); toast(warning, 'err') }
   try {
     const res = await dashboardApi.getState()
     cfg.value = cfgFromDraft(res.draft)
@@ -32,10 +34,7 @@ onMounted(async () => {
     blocks.value = res.blocks
     days.value = res.days
     ready.value = true
-  } catch (e) {
-    console.error(e)
-    loadError.value = e.message
-  }
+  } catch (e) { console.error(e); loadError.value = e.message }
 })
 
 const kind = computed(() => (cfg.value ? tableKind(cfg.value) : null))

@@ -12,12 +12,16 @@ import ReceiptModal from '../components/finance/ReceiptModal.vue'
 
 const today = M.todayDn()
 const ready = ref(false)
+const loadError = ref('')
 const raw = ref(null)
 const tab = ref('pending')
 const sel = ref(0)
 const busyId = ref(0)
 
-async function load() { raw.value = await dashboardApi.getFinance(); ready.value = true }
+async function load() {
+  try { raw.value = await dashboardApi.getFinance(); ready.value = true }
+  catch (e) { console.error(e); loadError.value = e.message }
+}
 onMounted(load)
 
 const cfg = computed(() => (raw.value ? cfgFromDraft(raw.value.draft) : null))
@@ -27,21 +31,21 @@ const payments = computed(() => raw.value?.payments ?? [])
 const pendingCount = computed(() => payments.value.filter((p) => p.status === 'pending').length)
 const selected = computed(() => payments.value.find((p) => p.id === sel.value) ?? null)
 
-async function decide(id, decision, reason = '') {
+async function decide(id, decision, reason = '', amount = 0) {
   busyId.value = id
   try {
-    await dashboardApi.decidePayment(id, decision, reason)
+    await dashboardApi.decidePayment(id, decision, reason, amount)
     toast(decision === 'approve' ? 'پرداخت تأیید شد و رزرو تکمیل شد' : 'رسید رد شد')
     sel.value = 0
     await load()
   } catch (e) { toast(e.message, 'err'); await load() } finally { busyId.value = 0 }
 }
-const approve = (id) => decide(id, 'approve')
+const approve = (id, amount) => decide(id, 'approve', '', amount)
 const reject = (id, reason) => decide(id, 'reject', reason)
 </script>
 
 <template>
-  <p v-if="!ready" class="tm-load">در حال دریافت اطلاعات…</p>
+  <p v-if="!ready" class="tm-load">{{ loadError || 'در حال دریافت اطلاعات…' }}</p>
 
   <section v-else-if="!active" class="tm-empty tm-glass">
     <NavIcon name="card" />

@@ -46,3 +46,23 @@ export const suggestions = {
   beauty: ['کوتاهی مو', 'رنگ مو', 'اصلاح صورت', 'کاشت ناخن', 'میکاپ', 'پاکسازی پوست'],
   storage: ['اجاره انبار ماهانه', 'اجاره تجهیزات', 'اجاره ابزار ساختمانی', 'نگهداری کالا'],
 }
+// پیش‌نویس ثبت‌نام بعد از رفرش هم می‌ماند (تا وقتی تب باز است)
+const DRAFT_KEY = 'taima_setup_draft'
+
+try {
+  const saved = JSON.parse(sessionStorage.getItem(DRAFT_KEY))
+  if (saved) {
+    saved.profile.gallery = saved.profile.gallery.filter(Boolean)
+    Object.assign(draft, saved)
+  }
+} catch {
+  // پیش‌نویس خراب نادیده گرفته می‌شود
+}
+
+watch(draft, () => {
+  // آدرس موقت عکس‌ها (blob) بعد از رفرش کار نمی‌کند، پس ذخیره نمی‌شود
+  const json = JSON.stringify(draft, (k, v) =>
+    typeof v === 'string' && v.startsWith('blob:') ? null : v,
+  )
+  sessionStorage.setItem(DRAFT_KEY, json)
+})
