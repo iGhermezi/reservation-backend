@@ -2,10 +2,14 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import IconChevronLeft from '../../../components/icons/IconChevronLeft.vue'
 import { categories } from '../../../data/categories'
-import { useCategorySelection } from '../../../composables/useCategorySelection'
+import { useRouter } from 'vue-router'
 
 // Tablet + phone only: the categories as soft, organic tiles you swipe through.
-const { selectedCategory, toggleCategory } = useCategorySelection()
+const router = useRouter()
+
+function openCategory(category) {
+  router.push({ name: 'listings', query: { category } })
+}
 
 const root = ref(null)
 const track = ref(null)
@@ -75,11 +79,9 @@ onBeforeUnmount(() => {
       <li v-for="(category, index) in categories" :key="category.slug" class="strip__item">
         <button
           class="tile"
-          :class="{ 'tile--active': selectedCategory === category.slug }"
           type="button"
-          :aria-pressed="selectedCategory === category.slug"
           :style="{ '--n': index }"
-          @click="toggleCategory(category.slug)"
+          @click="openCategory(category.slug)"
         >
           <span class="tile__icon-wrap">
             <component :is="category.icon" class="tile__icon" />

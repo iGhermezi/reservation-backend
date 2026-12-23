@@ -22,13 +22,13 @@ const imageFailed = ref(false)
 <template>
   <article class="card">
     <div class="card__body">
-      <span class="card__badge">{{ listing.category }}</span>
+      <span v-if="listing.category" class="card__badge">{{ listing.category }}</span>
 
       <h3 class="card__title">{{ listing.title }}</h3>
 
       <p class="card__place">
         <IconPin class="card__place-icon" />
-        {{ listing.city }}، {{ listing.area }}
+        {{ [listing.city, listing.area].filter(Boolean).join('، ') }}
       </p>
 
       <p class="card__rating">
@@ -39,7 +39,8 @@ const imageFailed = ref(false)
 
       <div class="card__footer">
         <p class="card__price">
-          <strong>{{ formatPrice(listing.price) }}</strong>
+          <span v-if="!listing.price">قیمت توافقی</span>
+          <strong v-if="listing.price">{{ formatPrice(listing.price) }}</strong>
           <span>{{ listing.priceUnit }}</span>
         </p>
 
@@ -79,7 +80,7 @@ const imageFailed = ref(false)
         <IconHeart />
       </button>
 
-      <span class="card__time">
+      <span v-if="listing.createdAt" class="card__time">
         <IconClock class="card__time-icon" />
         {{ timeAgo(listing.createdAt) }}
       </span>
@@ -306,7 +307,7 @@ const imageFailed = ref(false)
 }
 
 /* phone: picture on top, text below, round arrow button */
-@media (max-width: 600px) {
+@container (max-width: 360px) {
   .card {
     position: relative;
     grid-template-columns: minmax(0, 1fr);

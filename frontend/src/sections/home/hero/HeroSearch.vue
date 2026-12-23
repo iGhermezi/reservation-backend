@@ -1,13 +1,15 @@
 <script setup>
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import IconSearch from '../../../components/icons/IconSearch.vue'
 import IconArrow from '../../../components/icons/IconArrow.vue'
 import IconFilter from '../../../components/icons/IconFilter.vue'
 import HeroProvinceSelect from './HeroProvinceSelect.vue'
 
-const emit = defineEmits(['submit'])
+const props = defineProps({ initial: { type: String, default: '' } })
+const emit = defineEmits(['submit', 'filter'])
 
-const query = ref('')
+const query = ref(props.initial)
+watch(() => props.initial, (value) => (query.value = value))
 
 function submit() {
   emit('submit', { query: query.value.trim() })
@@ -34,7 +36,7 @@ function submit() {
       <IconArrow />
     </button>
 
-    <button class="search__filter" type="button" aria-label="فیلتر">
+    <button class="search__filter" type="button" aria-label="فیلتر" @click="emit('filter')">
       <IconFilter />
     </button>
   </form>
