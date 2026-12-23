@@ -9,10 +9,14 @@ import BookingList from '../components/bookings/BookingList.vue'
 
 const today = M.todayDn()
 const ready = ref(false)
+const loadError = ref('')
 const raw = ref(null)
 const sel = ref(null)
 
-async function load() { raw.value = await dashboardApi.getState(); ready.value = true }
+async function load() {
+  try { raw.value = await dashboardApi.getState(); ready.value = true }
+  catch (e) { console.error(e); loadError.value = e.message }
+}
 onMounted(load)
 
 const cfg = computed(() => (raw.value ? cfgFromDraft(raw.value.draft) : null))
@@ -27,7 +31,7 @@ async function reject(id) { const dep = M.depositOf(cfg.value, all.value.find((b
 </script>
 
 <template>
-  <p v-if="!ready" class="tm-load">در حال دریافت اطلاعات…</p>
+  <p v-if="!ready" class="tm-load">{{ loadError || 'در حال دریافت اطلاعات…' }}</p>
 
   <section v-else class="tm-card tm-glass tm-glow tm-mg">
     <div class="tm-card__head">

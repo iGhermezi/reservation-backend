@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
+import { toast } from '../composables/toast.js'
 import * as M from '../data/bookingsModel.js'
 import { cfgFromDraft, tableKind } from '../data/draftAdapter.js'
 import { dashboardApi } from '../api/dashboardApi.js'
@@ -15,6 +16,7 @@ const { fa, wdOf, jOf } = M
 const today = M.todayDn()
 
 const ready = ref(false)
+const loadError = ref('')
 const cfg = ref(null)
 const bookings = ref([])
 const closures = ref([])
@@ -22,13 +24,17 @@ const blocks = ref([])
 const days = ref({})
 
 onMounted(async () => {
-  const res = await dashboardApi.getState()
-  cfg.value = cfgFromDraft(res.draft)
-  bookings.value = res.bookings
-  closures.value = res.closures
-  blocks.value = res.blocks
-  days.value = res.days
-  ready.value = true
+  const warning = sessionStorage.getItem('taima_publish_warning')
+  if (warning) { sessionStorage.removeItem('taima_publish_warning'); toast(warning, 'err') }
+  try {
+    const res = await dashboardApi.getState()
+    cfg.value = cfgFromDraft(res.draft)
+    bookings.value = res.bookings
+    closures.value = res.closures
+    blocks.value = res.blocks
+    days.value = res.days
+    ready.value = true
+  } catch (e) { console.error(e); loadError.value = e.message }
 })
 
 const kind = computed(() => (cfg.value ? tableKind(cfg.value) : null))
@@ -67,7 +73,7 @@ const KIND_FA = { 'timed-fixed': 'نوبت‌های ثابت', 'timed-duration':
 </script>
 
 <template>
-  <p v-if="!ready" class="tm-load">در حال دریافت اطلاعات…</p>
+  <p v-if="!ready" class="tm-load">{{ loadError || 'در حال دریافت اطلاعات…' }}</p>
 
   <template v-else>
     <div class="tm-stats">

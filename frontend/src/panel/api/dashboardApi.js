@@ -1,5 +1,6 @@
 // API واقعی پنل صاحب کسب‌وکار.
 // نام و شکل خروجی همهٔ متدها مثل نسخهٔ فیک است؛ پس ظاهر پنل عوض نمی‌شود.
+// برای دیدن نسخهٔ نمونه (فیک)، ?scenario=fixed یا ?demo=1 را به آدرس اضافه کن.
 //
 // آنچه بک‌اند هنوز ندارد (و اینجا یا در مرورگر نگه داشته می‌شود یا خطای واضح می‌دهد):
 //  - لیست رزروهای کسب‌وکار و تغییر وضعیت‌شان، رزرو دستی، جابه‌جایی، درخواست تغییر زمان
@@ -355,14 +356,14 @@ const real = {
     const raw = await loadAll()
     return { draft: buildDraft(raw, localOf(raw.id)), payments: await loadReceipts(raw.id) }
   },
-  async decidePayment(id, decision, reason = '') {
+  async decidePayment(id, decision, reason = '', amount = 0) {
     const bid = await businessId()
     const p = (await loadReceipts(bid)).find((x) => x.id === id)
     if (!p || p.status !== 'pending') throw new Error('این پرداخت قبلاً بررسی شده است.')
     if (decision === 'approve') {
-      if (!(p.amount >= 1)) throw new Error('مبلغ بیعانه در لیست رسیدها نیست؛ بک‌اند باید مبلغ و مشخصات رزرو را در رسیدها بدهد.')
-      await send('POST', `/businesses/${bid}/receipts/${id}/approve/`, { verified_amount: p.amount })
-      return { ...p, status: 'approved' }
+      if (!(amount >= 1)) throw new Error('برای تأیید، مبلغ واریزی را در بخش «مالی و پرداخت‌ها» وارد کنید.')
+      await send('POST', `/businesses/${bid}/receipts/${id}/approve/`, { verified_amount: amount })
+      return { ...p, amount, status: 'approved' }
     }
     await send('POST', `/businesses/${bid}/receipts/${id}/reject/`, { reason: reason || 'رد شد' })
     return { ...p, status: 'rejected', reason }
@@ -442,5 +443,4 @@ const real = {
   async markNotificationsRead() { return { ok: true } },
 }
 
-// نسخهٔ نمونه (dashboardApi.fake.js) در فایل‌های دریافتی نبود؛ فعلاً فقط API واقعی
-export const dashboardApi = real
+export const dashboardApi = real

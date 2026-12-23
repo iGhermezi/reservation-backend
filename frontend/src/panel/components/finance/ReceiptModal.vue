@@ -37,7 +37,7 @@ const when = (w) => `${M.dateFa(w.dn)}${w.start != null ? ` · ${fa(String(Math.
           <div><span>ارسال رسید</span><b>{{ M.dateTimeFa(p.at) }}</b></div>
         </div>
 
-        <PaymentActions v-if="p.status === 'pending'" :busy="busy" @approve="emit('approve', p.id)" @reject="(r) => emit('reject', p.id, r)" />
+        <PaymentActions v-if="p.status === 'pending'" :busy="busy" @approve="(a) => emit('approve', p.id, a)" @reject="(r) => emit('reject', p.id, r)" />
         <p v-else-if="p.status === 'rejected'" class="tm-err">دلیل رد: {{ p.reason }}</p>
       </section>
     </div>

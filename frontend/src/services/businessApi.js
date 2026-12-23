@@ -172,6 +172,18 @@ async function sendCatalog(id, copy) {
   }
 }
 
+// چیزهایی که بک‌اند هنوز فیلدش را ندارد؛ پنل از همین‌جا می‌خواند (فقط در همین مرورگر)
+function rememberLocal(id, copy) {
+  const all = JSON.parse(localStorage.getItem('taima_panel_local') || '{}')
+  all[id] = {
+    ...all[id],
+    bookingModel: copy.bookingModel || 'timed',
+    gap: copy.timed?.gap || 0,
+    cancel: Object.fromEntries(copy.items.map((n) => [n, copy.pricing[n]?.cancel ?? null])),
+  }
+  localStorage.setItem('taima_panel_local', JSON.stringify(all))
+}
+
 // ساخت کسب‌وکار روی بک‌اند واقعی (نیاز به توکن ورود)
 async function createRemoteBusiness(copy) {
   if (!getAccessToken()) return { ok: false, message: 'ابتدا وارد حساب خود شوید.' }
@@ -227,12 +239,13 @@ async function createRemoteBusiness(copy) {
 
   const created = await response.json()
   localStorage.setItem('taima_business_id', String(created.id))
+  rememberLocal(created.id, copy)
 
   const imageError = await uploadImages(created.id, copy)
-  if (imageError) return { ok: false, message: `کسب‌وکار ساخته شد ولی ${imageError}` }
-
   const catalogError = await sendCatalog(created.id, copy)
-  if (catalogError) return { ok: false, message: `کسب‌وکار ساخته شد ولی ${catalogError}` }
+  // کسب‌وکار ساخته شده؛ تلاش دوباره «آدرس تکراری» می‌دهد، پس وارد پنل می‌شویم و آنجا هشدار می‌دهیم
+  const problems = [imageError, catalogError].filter(Boolean).join(' | ')
+  if (problems) sessionStorage.setItem('taima_publish_warning', `کسب‌وکار ساخته شد ولی ${problems}`)
   return { ok: true }
 }
 
@@ -246,12 +259,8 @@ export async function publishPage() {
   p.gallery = (await Promise.all(p.gallery.map(pack))).filter(Boolean)
 
   // نسخهٔ آزمایشی برای پیش‌نمایش صفحه
+  await wait(400)
   mockPages.set(p.slug, copy)
-  if (useMock) {
-    await wait(400)
-    publishPage.lastError = ''
-    return true
-  }
 
   // ساخت واقعی روی بک‌اند
   try {
@@ -326,18 +335,16 @@ function fromPublicApi(data) {
   }
 }
 
-/** گرفتن صفحه‌ی عمومی با slug — اگر پیدا نشد null */
+/** گرفتن صفحه‌ی عمومی با slug — اول از بک‌اند، اگر نبود از نسخهٔ آزمایشی؛ اگر هیچ‌کدام null */
 export async function fetchPage(slug) {
-  if (useMock) {
-    await wait(100)
-    return mockPages.get(slug) ?? null
-  }
   try {
     const response = await fetch(`/api/v1/public/businesses/${encodeURIComponent(slug)}/`)
-    return response.ok ? fromPublicApi(await response.json()) : null
+    if (response.ok) return fromPublicApi(await response.json())
   } catch {
-    return null
+    // بک‌اند در دسترس نیست؛ می‌رویم سراغ نسخهٔ آزمایشی
   }
+  await wait(100)
+  return mockPages.get(slug) ?? null
 }
 
 /** رزروهای قبلی یک کسب‌وکار (برای پر شدن نوبت‌ها) */
@@ -382,4 +389,4 @@ export async function createRealBooking({ provider, service, startAt }) {
   if (r.status === 401) return { ok: false, login: true }
   if (r.status === 409) return { ok: false, message: 'این نوبت دیگر خالی نیست؛ زمان دیگری انتخاب کنید.' }
   return { ok: false, message: await errorText(r) }
-}
+}

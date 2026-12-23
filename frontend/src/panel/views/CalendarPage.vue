@@ -8,13 +8,16 @@ import DayCalendar from '../components/bookings/DayCalendar.vue'
 
 const today = M.todayDn()
 const ready = ref(false)
+const loadError = ref('')
 const raw = ref(null)
 
 async function load(keepDraft = false) {
-  const next = await dashboardApi.getState()
-  if (keepDraft && raw.value) next.draft = raw.value.draft
-  raw.value = next
-  ready.value = true
+  try {
+    const next = await dashboardApi.getState()
+    if (keepDraft && raw.value) next.draft = raw.value.draft
+    raw.value = next
+    ready.value = true
+  } catch (e) { console.error(e); loadError.value = e.message }
 }
 onMounted(load)
 
@@ -30,7 +33,7 @@ const st = computed(() => (raw.value ? { cfg: cfgFromDraft(raw.value.draft), boo
 </script>
 
 <template>
-  <p v-if="!ready" class="tm-load">در حال دریافت اطلاعات…</p>
+  <p v-if="!ready" class="tm-load">{{ loadError || 'در حال دریافت اطلاعات…' }}</p>
 
   <section v-else class="tm-card tm-glass tm-glow tm-mg">
     <div class="tm-card__head"><h2 class="tm-card__title">تقویم و زمان‌بندی</h2>

@@ -20,6 +20,7 @@ function refreshAccess() {
         const data = await r.json().catch(() => ({}))
         if (!data.access) return false
         localStorage.setItem(TOKEN_KEY, data.access)
+        if (data.refresh) localStorage.setItem(REFRESH_KEY, data.refresh)
         return true
       })
       .catch(() => false)
@@ -51,4 +52,4 @@ export async function apiFetch(path, options = {}) {
     localStorage.removeItem(REFRESH_KEY)
   }
   return response
-}
+}
