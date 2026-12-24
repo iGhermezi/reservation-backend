@@ -2,27 +2,85 @@ import { createRouter, createWebHistory } from 'vue-router'
 
 import MainLayout from '../layouts/MainLayout.vue'
 import HomeView from '../views/HomeView.vue'
+import LoginPage from '../views/auth/LoginPage.vue'
+import VerifyCodePage from '../views/auth/VerifyCodePage.vue'
+import BusinessRegisterPage from '../views/auth/BusinessRegisterPage.vue'
+import SetPasswordPage from '../views/auth/SetPasswordPage.vue'
+import CreateBusinessPage from '../views/auth/CreateBusinessPage.vue'
+
+const stepsFlow = [
+  'business-category',
+  'business-location',
+  'business-services',
+  'business-schedule',
+  'business-pricing',
+  'business-profile',
+]
 
 const routes = [
+  { path: '/login', name: 'login', component: LoginPage },
+  { path: '/verify-code', name: 'verify-code', component: VerifyCodePage },
+  { path: '/business-register', name: 'business-register', component: BusinessRegisterPage },
+  { path: '/set-password', name: 'set-password', component: SetPasswordPage },
+  { path: '/create-business', name: 'create-business', component: CreateBusinessPage },
+
+  {
+    path: '/business',
+    component: () => import('../layouts/BusinessLayout.vue'),
+    children: [
+      {
+        path: 'steps/:step(\\d+)?',
+        name: 'business-steps',
+        beforeEnter: (to) => {
+          const n = Number(to.params.step ?? 1)
+          if (n > 1) return { name: stepsFlow[Math.min(n - 2, stepsFlow.length - 1)] }
+        },
+        component: () => import('../views/business/BusinessStepsPage.vue'),
+      },
+      { path: 'category', name: 'business-category', component: () => import('../views/business/CategoryStep.vue') },
+      { path: 'location', name: 'business-location', component: () => import('../views/business/LocationStep.vue') },
+      { path: 'services', name: 'business-services', component: () => import('../views/business/ServicesStep.vue') },
+      { path: 'schedule', name: 'business-schedule', component: () => import('../views/business/ScheduleModelStep.vue') },
+      { path: 'schedule/timed', name: 'business-schedule-timed', component: () => import('../views/business/ScheduleTimedStep.vue') },
+      { path: 'schedule/capacity', name: 'business-schedule-capacity', component: () => import('../views/business/ScheduleCapacityStep.vue') },
+      { path: 'schedule/units', name: 'business-schedule-units', component: () => import('../views/business/ScheduleUnitsStep.vue') },
+      { path: 'schedule/rules', name: 'business-schedule-rules', component: () => import('../views/business/ScheduleRulesStep.vue') },
+      { path: 'pricing', name: 'business-pricing', component: () => import('../views/business/PricingStep.vue') },
+      { path: 'profile', name: 'business-profile', component: () => import('../views/business/ProfileStep.vue') },
+    ],
+  },
+  {
+    path: '/business/preview',
+    name: 'business-preview',
+    props: { mode: 'preview' },
+    component: () => import('../views/business/PublicPageLoader.vue'),
+  },
+  {
+    path: '/b/:slug',
+    name: 'public-page',
+    props: (r) => ({ mode: 'public', slug: r.params.slug }),
+    component: () => import('../views/business/PublicPageLoader.vue'),
+  },
+
   {
     path: '/',
     component: MainLayout,
     children: [
       { path: '', name: 'home', component: HomeView },
-      { path: ':pathMatch(.*)*', redirect: '/' }
-    ]
-  }
+      { path: ':pathMatch(.*)*', redirect: '/' },
+    ],
+  },
 ]
 
 const router = createRouter({
   history: createWebHistory(),
   routes,
-    scrollBehavior(to) {
+  scrollBehavior(to) {
     if (to.hash) {
       return { el: to.hash, top: 90, behavior: 'smooth' }
     }
     return { top: 0 }
-  }
+  },
 })
 
 export default router
