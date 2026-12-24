@@ -1,79 +1,52 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import { categories } from '../../../data/categories'
+import { computed } from 'vue'
 import IconFlame from '../../../components/icons/IconFlame.vue'
+import CardSlider from '../../../components/common/CardSlider.vue'
 import LatestListingCard from './LatestListingCard.vue'
 import { useLatestListings } from '../../../composables/useLatestListings'
 import { useProvinceFilter } from '../../../composables/useProvinceFilter'
 
 const { listings, loading, error } = useLatestListings(10)
 const { matches } = useProvinceFilter()
+const route = useRoute()
+const category = computed(() => String(route.query.category ?? ''))
 
-const track = ref(null)
-const activeIndex = ref(0)
+const visible = computed(() => listings.value.filter((item) => matches(item.province) && (!category.value || item.slug === category.value)))
 
-const visible = computed(() => listings.value.filter((item) => matches(item.province)))
-const dots = computed(() => visible.value.map((item) => item.id))
-
-function onScroll() {
-  const el = track.value
-  if (!el || !el.children.length) return
-  const step = el.children[0].getBoundingClientRect().width + 16
-  activeIndex.value = Math.min(
-    visible.value.length - 1,
-    Math.max(0, Math.round(Math.abs(el.scrollLeft) / step))
-  )
-}
-
-function goTo(index) {
-  const target = track.value && track.value.children[index]
-  if (target) {
-    target.scrollIntoView({ behavior: 'smooth', inline: 'start', block: 'nearest' })
-  }
-}
-
-watch(visible, () => {
-  activeIndex.value = 0
-  if (track.value) track.value.scrollTo({ left: 0 })
-})
 </script>
 
 <template>
-  <section class="latest" aria-labelledby="latest-title">
+  <section id="latest" class="latest" aria-labelledby="latest-title">
     <div class="latest__inner">
       <header class="latest__head">
         <h2 id="latest-title" class="latest__title">جدیدترین آگهی‌ها</h2>
         <IconFlame class="latest__flame" />
         <span class="latest__rule" aria-hidden="true"></span>
+        <RouterLink v-if="category" :to="{ name: 'home', hash: '#latest' }" class="latest__link">
+          حذف دسته‌ی {{ categories.find((c) => c.slug === category)?.label }} ✕
+        </RouterLink>
+        <RouterLink :to="{ name: 'listings', query: { category: category || undefined } }" class="latest__link">نمایش همه</RouterLink>
       </header>
 
       <p v-if="loading" class="latest__state">در حال بارگذاری...</p>
       <p v-else-if="error" class="latest__state latest__state--error">{{ error }}</p>
-      <p v-else-if="!visible.length" class="latest__state">آگهی‌ای در استان‌های انتخاب‌شده پیدا نشد.</p>
+      <p v-else-if="!visible.length" class="latest__state">آگهی‌ای با این فیلترها پیدا نشد.</p>
 
       <template v-else>
-        <ul ref="track" class="latest__track" @scroll.passive="onScroll">
-          <li v-for="item in visible" :key="item.id" class="latest__item">
+        <CardSlider :items="visible">
+          <template #default="{ item }">
             <LatestListingCard :listing="item" />
-          </li>
-        </ul>
-
-        <div class="latest__dots">
-          <button
-            v-for="(id, index) in dots"
-            :key="id"
-            class="latest__dot"
-            :class="{ 'latest__dot--active': index === activeIndex }"
-            type="button"
-            :aria-label="`آگهی ${index + 1}`"
-            @click="goTo(index)"
-          ></button>
-        </div>
+          </template>
+        </CardSlider>
       </template>
     </div>
   </section>
 </template>
 
 <style scoped>
+.latest__link { flex-shrink: 0; font-size: 13px; font-weight: 600; color: #1c2a5a; }
 .latest {
   padding: 10px 0 65px ;
   background: linear-gradient(180deg, #efe5d3 0%, #f6efe3 100%);
@@ -121,60 +94,10 @@ watch(visible, () => {
   color: #b4374a;
 }
 
-.latest__track {
-  display: flex;
-  gap: 16px;
-  margin-top: 20px;
-  margin-inline: calc(var(--page-gutter) * -1);
-  padding: 8px var(--page-gutter) 64px;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scroll-snap-type: x mandatory;
-  scroll-padding-inline: var(--page-gutter);
-  scrollbar-width: none;
-}
-
-.latest__track::-webkit-scrollbar {
-  display: none;
-}
-
-.latest__item {
-  flex: 0 0 min(92%, 520px);
-  min-width: 0;
-  scroll-snap-align: start;
-}
-
-.latest__dots {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  justify-content: center;
-  gap: 8px;
-  margin-top: -44px;
-}
-
-.latest__dot {
-  width: 8px;
-  height: 8px;
-  padding: 0;
-  border-radius: var(--radius-pill);
-  background: #c9bfae;
-  transition: width 0.3s ease, background 0.3s ease;
-}
-
-.latest__dot--active {
-  width: 26px;
-  background: #1c2a5a;
-}
-
 /* tablet: wide horizontal cards, the next one peeks in */
 @media (max-width: 1023px) {
   .latest {
     padding-top: 16px;
-  }
-
-  .latest__item {
-    flex-basis: min(64%, 480px);
   }
 }
 
@@ -187,14 +110,6 @@ watch(visible, () => {
 
   .latest__head {
     margin-bottom: 4px;
-  }
-
-  .latest__item {
-    flex-basis: min(76%, 310px);
-  }
-
-  .latest__track {
-    gap: 14px;
   }
 }
 </style>

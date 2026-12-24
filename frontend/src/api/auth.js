@@ -111,4 +111,4 @@ export function getPendingBusiness() {
   } catch {
     return null
   }
-}
+}

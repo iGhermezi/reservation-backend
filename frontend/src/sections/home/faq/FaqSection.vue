@@ -11,8 +11,7 @@ const cards = computed(() =>
 <template>
   <section id="faq" class="faq" aria-labelledby="faq-title">
     <header class="faq__head">
-      <p class="faq__eyebrow">سوالات متداول</p>
-      <h2 id="faq-title" class="faq__title">جواب سوال‌هات همین‌جاست</h2>
+            <h2 id="faq-title" class="faq__title">پاسخ به پرسش‌های شما</h2>
     </header>
 
     <AppMarquee :speed="36" :gap="20" reverse label="سوالات متداول">

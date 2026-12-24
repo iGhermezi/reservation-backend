@@ -443,4 +443,4 @@ const real = {
   async markNotificationsRead() { return { ok: true } },
 }
 
-export const dashboardApi = real
+export const dashboardApi = real

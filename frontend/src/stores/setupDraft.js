@@ -65,4 +65,4 @@ watch(draft, () => {
     typeof v === 'string' && v.startsWith('blob:') ? null : v,
   )
   sessionStorage.setItem(DRAFT_KEY, json)
-})
+})

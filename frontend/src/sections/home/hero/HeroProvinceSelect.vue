@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import IconPin from '../../../components/icons/IconPin.vue'
 import IconChevron from '../../../components/icons/IconChevron.vue'
 import { provinces } from '../../../data/provinces'
@@ -11,6 +11,7 @@ const { selected, apply } = useProvinceFilter()
 const open = ref(false)
 const root = ref(null)
 const draft = ref([...selected.value])
+watch(selected, (value) => (draft.value = [...value]))
 
 const label = computed(() => {
   const count = draft.value.length

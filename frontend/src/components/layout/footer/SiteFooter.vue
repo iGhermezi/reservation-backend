@@ -1,4 +1,7 @@
 <script setup>
+import { computed } from 'vue'
+import { useRoute } from 'vue-router'
+import footerBanner from '../../../assets/footer/footer-banner.webp'
 import IconTelegram from '../../icons/IconTelegram.vue'
 import IconInstagram from '../../icons/IconInstagram.vue'
 import IconMail from '../../icons/IconMail.vue'
@@ -27,16 +30,18 @@ const contacts = [
   }
 ]
 
-const socials = contacts.filter((item) => item.key !== 'mail')
+// در این صفحه‌ها پس‌زمینه‌ی خود صفحه پشت فوتر ادامه پیدا می‌کند
+const route = useRoute()
+const clear = computed(() => ['about', 'legal'].includes(route.name))
 </script>
 
 <template>
-  <footer class="footer">
+  <footer class="footer" :class="{ 'footer--clear': clear }">
     <div class="footer__frame">
       <div class="footer__inner">
         <img
           class="footer__banner"
-          src="/footer/footer-banner.webp"
+          :src="footerBanner"
           alt=""
           width="2172"
           height="724"
@@ -66,24 +71,7 @@ const socials = contacts.filter((item) => item.key !== 'mail')
       <div class="footer__bar">
         <p class="footer__copy">© ۱۴۰۵ تایما — همه‌ی حقوق محفوظ است.</p>
 
-        <nav class="footer__links" aria-label="پیوندهای فوتر">
-          <RouterLink to="/terms">قوانین و مقررات</RouterLink>
-          <RouterLink to="/privacy">حریم خصوصی</RouterLink>
-        </nav>
-
-        <div class="footer__social">
-          <a
-            v-for="item in socials"
-            :key="item.key"
-            class="footer__social-link"
-            :href="item.href"
-            :aria-label="item.label"
-            target="_blank"
-            rel="noopener"
-          >
-            <component :is="item.icon" />
-          </a>
-        </div>
+        <RouterLink to="/legal" class="footer__legal">قوانین و حریم خصوصی</RouterLink>
       </div>
     </div>
   </footer>
@@ -91,6 +79,8 @@ const socials = contacts.filter((item) => item.key !== 'mail')
 
 <style scoped>
 .footer {
+  position: relative;
+  z-index: 1;
   padding: 40px var(--page-gutter) 0;
   background:
     radial-gradient(ellipse 60% 100% at 10% 0%, rgba(227, 182, 118, 0.1), transparent 70%),
@@ -101,6 +91,10 @@ const socials = contacts.filter((item) => item.key !== 'mail')
   max-width: 1200px;
   margin-inline: auto;
   overflow: hidden;
+}
+
+.footer--clear {
+  background: linear-gradient(transparent, rgba(5, 13, 38, 0.75) 55%, rgba(5, 13, 38, 0.9));
 }
 
 .footer__inner {
@@ -186,6 +180,8 @@ const socials = contacts.filter((item) => item.key !== 'mail')
 }
 
 .footer__bar {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -196,37 +192,13 @@ const socials = contacts.filter((item) => item.key !== 'mail')
   margin-top: -40px;
 }
 
-.footer__links {
-  display: flex;
-  gap: clamp(16px, 2.4vw, 32px);
-}
-
-.footer__links a {
+.footer__legal {
+  padding: 14px 0;
   transition: color 0.25s ease;
 }
 
-.footer__links a:hover {
+.footer__legal:hover {
   color: var(--gold);
-}
-
-.footer__social {
-  display: flex;
-  gap: 12px;
-}
-
-.footer__social-link {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  font-size: 20px;
-  color: var(--text-main);
-  transition: color 0.25s ease, border-color 0.25s ease, transform 0.25s ease;
-}
-
-.footer__social-link:hover {
-  color: var(--gold);
-  transform: translateY(-2px);
 }
 
 @media (max-width: 640px) {

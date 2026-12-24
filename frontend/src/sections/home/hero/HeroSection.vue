@@ -1,6 +1,6 @@
 <script setup>
 import { ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import HeroShaderBackground from './HeroShaderBackground.vue'
 import HeroContent from './HeroContent.vue'
 import HeroSearch from './HeroSearch.vue'
@@ -8,20 +8,15 @@ import HeroCategories from './HeroCategories.vue'
 import HeroScene from './HeroScene.vue'
 import HeroWave from './HeroWave.vue'
 import IconChevron from '../../../components/icons/IconChevron.vue'
-import { useCategorySelection } from '../../../composables/useCategorySelection'
 
 const router = useRouter()
-const { selectedCategory, toggleCategory } = useCategorySelection()
+const route = useRoute()
 const root = ref(null)
 
-function goSearch({ query }) {
-  router.push({
-    name: 'home',
-    query: {
-      ...(query ? { q: query } : {}),
-      ...(selectedCategory.value ? { category: selectedCategory.value } : {})
-    }
-  })
+// دسته‌ی انتخاب‌شده در منو همراه کاربر به صفحه‌ی آگهی‌ها می‌رود؛ استان‌ها بین دو صفحه مشترک‌اند
+function goListings(extra = {}) {
+  const query = { category: route.query.category, ...extra }
+  router.push({ name: 'listings', query })
 }
 
 function scrollDown() {
@@ -39,9 +34,9 @@ function scrollDown() {
       <div class="hero__text">
         <HeroContent />
 
-        <HeroSearch @submit="goSearch" />
+        <HeroSearch @submit="({ query }) => goListings({ q: query || undefined })" @filter="goListings({ filters: '1' })" />
 
-        <HeroCategories :active="selectedCategory" @select="toggleCategory" />
+        <HeroCategories @select="(category) => goListings({ category })" />
       </div>
     </div>
 

@@ -25,6 +25,7 @@ useClickOutside(dropdownRoot, () => {
     </RouterLink>
 
     <div
+      v-if="!['about', 'legal', 'public-page'].includes(route.name)"
       ref="dropdownRoot"
       class="nav__dropdown"
       @mouseenter="menuOpen = true"
@@ -44,7 +45,7 @@ useClickOutside(dropdownRoot, () => {
         <ul v-if="menuOpen" class="nav__menu">
           <li v-for="category in categories" :key="category.slug">
             <RouterLink
-              :to="{ name: 'home', query: { category: category.slug } }"
+              :to="{ name: 'home', query: { category: category.slug }, hash: '#latest' }"
               class="nav__menu-link"
               @click="menuOpen = false"
             >
@@ -57,7 +58,7 @@ useClickOutside(dropdownRoot, () => {
     </div>
 
     <RouterLink to="/#how" class="nav__link">از کجا شروع کنیم؟</RouterLink>
-    <RouterLink to="/about" class="nav__link">درباره ما</RouterLink>
+    <RouterLink to="/about" class="nav__link" active-class="nav__link--active">درباره ما</RouterLink>
   </nav>
 </template>
 

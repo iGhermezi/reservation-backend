@@ -218,3 +218,5 @@
 
 .bk-slot.busy { text-decoration: line-through; opacity: .4; }
 .bk-off { margin-bottom: .5rem; }
+.pp-shell:has(> .pp-top) { padding-top: calc(var(--header-h) + 1.2rem); }
+.pp-shell .header.pp-top { background: rgba(4, 10, 31, .92); color: #fff; }

@@ -19,6 +19,7 @@ const stepsFlow = [
 
 const routes = [
   { path: '/login', name: 'login', component: LoginPage },
+  { path: '/business/login', name: 'business-login', component: LoginPage },
   { path: '/verify-code', name: 'verify-code', component: VerifyCodePage },
   { path: '/business-register', name: 'business-register', component: BusinessRegisterPage },
   { path: '/set-password', name: 'set-password', component: SetPasswordPage },
@@ -67,6 +68,13 @@ const routes = [
     component: MainLayout,
     children: [
       { path: '', name: 'home', component: HomeView },
+      { path: 'listings', name: 'listings', component: () => import('../views/ListingsView.vue') },
+      // صفحه‌ی جزئیات آگهی هنوز ساخته نشده است
+      { path: 'listings/:id', redirect: { name: 'listings' } },
+      { path: 'about', name: 'about', component: () => import('../views/AboutPage.vue') },
+      { path: 'legal', name: 'legal', component: () => import('../views/LegalPage.vue') },
+      { path: 'terms', redirect: '/legal' },
+      { path: 'privacy', redirect: { path: '/legal', hash: '#privacy' } },
       { path: ':pathMatch(.*)*', redirect: '/' },
     ],
   },

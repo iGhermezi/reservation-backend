@@ -1,6 +1,6 @@
 <script setup>
 
-import { ref, computed, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AuthShell from '../../components/auth/AuthShell.vue'
 import { requestOtp, login, logout } from '../../api/auth'
@@ -10,7 +10,8 @@ import { normalizePhone } from '../../utils/phone'
 const route = useRoute()
 const router = useRouter()
 
-const mode = ref(route.query.mode === 'business' ? 'business' : 'user')
+const routeMode = () => (route.name === 'business-login' || route.query.mode === 'business' ? 'business' : 'user')
+const mode = ref(routeMode())
 const phone = ref('')
 const password = ref('')
 const showPassword = ref(false)
@@ -37,6 +38,9 @@ function setMode(m) {
     movingTimer = setTimeout(() => (moving.value = false), 700)
   })
 }
+
+// هر دو آدرس /login و /business/login همین صفحه‌اند
+watch(() => route.fullPath, () => setMode(routeMode()))
 
 function onBeforeLeave(el) {
   clearTimeout(heightTimer)
@@ -75,7 +79,7 @@ async function submitUser() {
 
   router.push({
     name: 'verify-code',
-    query: { mode: 'user', phone: phone.value }
+    query: { mode: 'user', phone: phone.value, redirect: route.query.redirect }
   })
 }
 
@@ -455,4 +459,4 @@ async function submit() {
   .slide-fwd-enter-active .auth-form > *,
   .slide-back-enter-active .auth-form > * { animation: none; }
 }
-</style>
+</style>

@@ -1,48 +1,24 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import { categories } from '../../../data/categories'
+import { computed } from 'vue'
 import IconStar from '../../../components/icons/IconStar.vue'
 import IconChevronLeft from '../../../components/icons/IconChevronLeft.vue'
+import CardSlider from '../../../components/common/CardSlider.vue'
 import PopularListingCard from './PopularListingCard.vue'
 import { usePopularListings } from '../../../composables/usePopularListings'
 import { useProvinceFilter } from '../../../composables/useProvinceFilter'
 
 const { listings, loading, error } = usePopularListings(10)
 const { matches } = useProvinceFilter()
+const route = useRoute()
+const category = computed(() => String(route.query.category ?? ''))
 
-const track = ref(null)
-const activeIndex = ref(0)
-
-const visible = computed(() => listings.value.filter((item) => matches(item.location)))
-const dots = computed(() => visible.value.map((item) => item.id))
-
-function maxScroll(el) {
-  return el.scrollWidth - el.clientWidth
-}
-
-function onScroll() {
-  const el = track.value
-  if (!el || visible.value.length < 2) return
-  const max = maxScroll(el)
-  const ratio = max > 0 ? Math.abs(el.scrollLeft) / max : 0
-  activeIndex.value = Math.round(ratio * (visible.value.length - 1))
-}
-
-function goTo(index) {
-  const el = track.value
-  if (!el) return
-  const total = visible.value.length
-  const target = total > 1 ? (index / (total - 1)) * maxScroll(el) : 0
-  el.scrollTo({ left: -target, behavior: 'smooth' })
-}
+const visible = computed(() => listings.value.filter((item) => matches(item.location) && (!category.value || item.slug === category.value)))
 
 function onLike(payload) {
   void payload
 }
-
-watch(visible, () => {
-  activeIndex.value = 0
-  if (track.value) track.value.scrollTo({ left: 0 })
-})
 </script>
 
 <template>
@@ -52,7 +28,7 @@ watch(visible, () => {
         <IconStar class="popular__star" />
         <h2 id="popular-title" class="popular__title">محبوب‌ترین‌ها</h2>
 
-        <RouterLink to="/listings?sort=popular" class="popular__all">
+        <RouterLink :to="{ name: 'listings', query: { sort: 'popular', category: category || undefined } }" class="popular__all">
           مشاهده همه
           <IconChevronLeft class="popular__all-icon" />
         </RouterLink>
@@ -60,26 +36,14 @@ watch(visible, () => {
 
       <p v-if="loading" class="popular__state">در حال بارگذاری...</p>
       <p v-else-if="error" class="popular__state popular__state--error">{{ error }}</p>
-      <p v-else-if="!visible.length" class="popular__state">آگهی‌ای در استان‌های انتخاب‌شده پیدا نشد.</p>
+      <p v-else-if="!visible.length" class="popular__state">آگهی‌ای با این فیلترها پیدا نشد.</p>
 
       <template v-else>
-        <ul ref="track" class="popular__track" @scroll.passive="onScroll">
-          <li v-for="item in visible" :key="item.id" class="popular__item">
+        <CardSlider :items="visible">
+          <template #default="{ item }">
             <PopularListingCard :listing="item" @like="onLike" />
-          </li>
-        </ul>
-
-        <div class="popular__dots">
-          <button
-            v-for="(id, index) in dots"
-            :key="id"
-            class="popular__dot"
-            :class="{ 'popular__dot--active': index === activeIndex }"
-            type="button"
-            :aria-label="`مورد ${index + 1}`"
-            @click="goTo(index)"
-          ></button>
-        </div>
+          </template>
+        </CardSlider>
       </template>
     </div>
   </section>
@@ -151,55 +115,6 @@ watch(visible, () => {
 .popular__state--error {
   color: #b4374a;
 }
-
-.popular__track {
-  display: flex;
-  gap: var(--gap);
-  margin-inline: calc(var(--page-gutter) * -1);
-  padding: 8px var(--page-gutter) 64px;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scroll-snap-type: x mandatory;
-  scroll-padding-inline: var(--page-gutter);
-  scrollbar-width: none;
-}
-
-.popular__track::-webkit-scrollbar {
-  display: none;
-}
-.popular__item {
-  /* never wider than 560px, so cards stay a sensible size on big monitors */
-  flex: 0 0
-    min(
-      calc((100% + var(--page-gutter) - var(--peek-gaps) * var(--gap)) / var(--visible)),
-      560px
-    );
-  min-width: 0;
-  scroll-snap-align: start;
-}
-
-.popular__dots {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  justify-content: center;
-  gap: 8px;
-  margin-top: -44px;
-}
-
-.popular__dot {
-  width: 8px;
-  height: 8px;
-  padding: 0;
-  border-radius: var(--radius-pill);
-  background: #c9bfae;
-  transition: width 0.3s ease, background 0.3s ease;
-}
-
-.popular__dot--active {
-  width: 26px;
-  background: #1c2a5a;
-}
 @media (max-width: 1100px) {
   .popular {
     --visible: 1.5;
@@ -213,10 +128,6 @@ watch(visible, () => {
     --peek-gaps: 0;
     padding-top: 28px;
     padding-bottom: 120px;
-  }
-
-  .popular__item {
-    flex-basis: 88%;
   }
 }
 
