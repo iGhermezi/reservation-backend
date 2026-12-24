@@ -63,7 +63,7 @@ addon_detail = ServiceAddonViewSet.as_view(
 from businesses.views.business import BusinessViewSet
 from businesses.views.categories import BusinessCategoryListView
 from businesses.views.gallery import BusinessGalleryImageView, BusinessGalleryView
-from businesses.views.public import PublicBusinessPageView
+from businesses.views.public import PublicBusinessListView, PublicBusinessPageView
 
 business_list = BusinessViewSet.as_view({"get": "list", "post": "create"})
 business_detail = BusinessViewSet.as_view(
@@ -84,6 +84,11 @@ urlpatterns = [
         "api/v1/public/businesses/<slug:slug>/",
         PublicBusinessPageView.as_view(),
         name="public-business-page",
+    ),
+    path(
+        "api/v1/public/businesses/",
+        PublicBusinessListView.as_view(),
+        name="public-business-list",
     ),
     path(
         "api/v1/business-categories/",

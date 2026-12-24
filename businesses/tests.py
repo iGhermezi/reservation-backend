@@ -164,6 +164,113 @@ class PublicBusinessPageTests(APITestCase):
         self.assertEqual(response.status_code, 404)
 
 
+class PublicBusinessListTests(APITestCase):
+    def setUp(self):
+        self.active = Business.objects.create(
+            name="Active Clinic",
+            slug="active-clinic",
+            category="clinic",
+            short_description="Specialist care",
+            city="Kerman",
+            province="Kerman",
+            theme_color="#123456",
+            is_active=True,
+        )
+        self.inactive = Business.objects.create(
+            name="Inactive Garage",
+            slug="inactive-garage",
+            category="garage",
+            short_description="Hidden garage",
+            city="Tehran",
+            province="Tehran",
+            is_active=False,
+        )
+
+    def test_anonymous_access_and_private_fields_absent(self):
+        response = self.client.get("/api/v1/public/businesses/")
+
+        self.assertEqual(response.status_code, 200)
+        results = response.data["results"]
+        self.assertEqual([item["slug"] for item in results], ["active-clinic"])
+        private_fields = {
+            "address",
+            "latitude",
+            "longitude",
+            "contacts",
+            "owner_profile",
+            "owner_photo",
+            "memberships",
+        }
+        self.assertTrue(private_fields.isdisjoint(results[0]))
+
+    def test_inactive_business_is_excluded(self):
+        response = self.client.get("/api/v1/public/businesses/")
+
+        slugs = [item["slug"] for item in response.data["results"]]
+        self.assertNotIn("inactive-garage", slugs)
+
+    def test_city_filter(self):
+        response = self.client.get(
+            "/api/v1/public/businesses/",
+            {"city": "Kerman"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [item["slug"] for item in response.data["results"]],
+            ["active-clinic"],
+        )
+
+    def test_province_filter(self):
+        response = self.client.get(
+            "/api/v1/public/businesses/",
+            {"province": "Kerman"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [item["slug"] for item in response.data["results"]],
+            ["active-clinic"],
+        )
+
+    def test_category_filter(self):
+        response = self.client.get(
+            "/api/v1/public/businesses/",
+            {"category": "clinic"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [item["slug"] for item in response.data["results"]],
+            ["active-clinic"],
+        )
+
+    def test_search_filter_matches_name_and_short_description_case_insensitive(self):
+        name_response = self.client.get(
+            "/api/v1/public/businesses/",
+            {"search": "active"},
+        )
+        description_response = self.client.get(
+            "/api/v1/public/businesses/",
+            {"search": "SPECIALIST"},
+        )
+        self.assertEqual(name_response.status_code, 200)
+        self.assertEqual(description_response.status_code, 200)
+        self.assertEqual(
+            [item["slug"] for item in name_response.data["results"]],
+            ["active-clinic"],
+        )
+        self.assertEqual(
+            [item["slug"] for item in description_response.data["results"]],
+            ["active-clinic"],
+        )
+
+    def test_empty_result_is_paginated_empty_list(self):
+        response = self.client.get(
+            "/api/v1/public/businesses/",
+            {"city": "Nowhere"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["results"], [])
+
+
 def image_upload(name="image.jpg", size=(10, 10), image_format="JPEG"):
     output = BytesIO()
     Image.new("RGB", size, "white").save(output, format=image_format)

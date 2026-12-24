@@ -131,6 +131,36 @@ class PublicBusinessSerializer(serializers.ModelSerializer):
         return data
 
 
+class PublicBusinessCardSerializer(serializers.ModelSerializer):
+    avatar = serializers.SerializerMethodField()
+    banner = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Business
+        fields = [
+            "id",
+            "name",
+            "slug",
+            "category",
+            "category_other",
+            "theme_color",
+            "short_description",
+            "city",
+            "province",
+            "service_mode",
+            "avatar",
+            "banner",
+        ]
+
+    @extend_schema_field(serializers.CharField(allow_null=True))
+    def get_avatar(self, business):
+        return f"{settings.MEDIA_URL}{business.avatar.name}" if business.avatar else None
+
+    @extend_schema_field(serializers.CharField(allow_null=True))
+    def get_banner(self, business):
+        return f"{settings.MEDIA_URL}{business.banner.name}" if business.banner else None
+
+
 class PublicCustomFieldSerializer(serializers.ModelSerializer):
     class Meta:
         model = CustomFieldDefinition
