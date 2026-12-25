@@ -5,6 +5,7 @@ import SetupFrame from '../../components/business/setup/SetupFrame.vue'
 import { draft } from '../../stores/setupDraft.js'
 import { publishPage } from '../../services/businessApi.js'
 import '../../components/business/schedule/schedule.css'
+import { getPendingBusiness } from '../../api/auth.js'
 
 const router = useRouter()
 const p = draft.profile
@@ -13,6 +14,7 @@ const done = ref(false)
 const MAX_GAL = 8
 const busy = ref(false)
 if (!p.slug) p.slug = 'b-' + Math.random().toString(36).slice(2, 8)
+if (!p.name) p.name = getPendingBusiness()?.name ?? ''
 const slugOk = computed(() => /^[a-z0-9]+(-[a-z0-9]+)*$/.test(p.slug) && p.slug.length >= 3 && p.slug.length <= 30)
 async function finish() {
   if (busy.value || done.value) return // جلوگیری از دوبار ساخته شدن
@@ -33,7 +35,7 @@ async function finish() {
   done.value = true // busy روشن می‌ماند تا صفحه عوض شود
   sessionStorage.setItem('taima_publish_success', 'کسب‌وکار شما منتشر شد.')
   setTimeout(() => {
-    sessionStorage.removeItem('taima_setup_draft')
+   localStorage.removeItem('taima_setup_draft')
     window.location.assign(`${import.meta.env.BASE_URL}panel/`)
   }, 1500)
 }

@@ -50,7 +50,7 @@ export const suggestions = {
 const DRAFT_KEY = 'taima_setup_draft'
 
 try {
-  const saved = JSON.parse(sessionStorage.getItem(DRAFT_KEY))
+  const saved = JSON.parse(localStorage.getItem(DRAFT_KEY))
   if (saved) {
     saved.profile.gallery = saved.profile.gallery.filter(Boolean)
     Object.assign(draft, saved)
@@ -64,5 +64,5 @@ watch(draft, () => {
   const json = JSON.stringify(draft, (k, v) =>
     typeof v === 'string' && v.startsWith('blob:') ? null : v,
   )
-  sessionStorage.setItem(DRAFT_KEY, json)
+  localStorage.setItem(DRAFT_KEY, json)
 })
