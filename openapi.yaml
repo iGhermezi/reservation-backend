@@ -612,6 +612,32 @@ paths:
               schema:
                 $ref: '#/components/schemas/Business'
           description: ''
+  /api/v1/businesses/{business_pk}/bookings/:
+    get:
+      operationId: v1_businesses_bookings_list
+      parameters:
+      - in: path
+        name: business_pk
+        schema:
+          type: integer
+        required: true
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      tags:
+      - v1
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedBusinessBookingList'
+          description: ''
   /api/v1/businesses/{business_pk}/gallery/:
     get:
       operationId: v1_businesses_gallery_list
@@ -2329,6 +2355,79 @@ components:
       - id
       - name
       - slug
+    BusinessBooking:
+      type: object
+      properties:
+        public_id:
+          type: string
+          format: uuid
+          readOnly: true
+        status:
+          $ref: '#/components/schemas/StatusB41Enum'
+        start_at:
+          type: string
+          format: date-time
+        end_at:
+          type: string
+          format: date-time
+        duration_minutes:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+        customer_name:
+          type: string
+          readOnly: true
+        customer_phone:
+          type: string
+          readOnly: true
+        service_id:
+          type: integer
+          readOnly: true
+        service_name:
+          type: string
+          readOnly: true
+        provider_id:
+          type: integer
+          readOnly: true
+        provider_display_name:
+          type: string
+          readOnly: true
+        price_final:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,0})?$
+        deposit_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,0})?$
+        refund_amount:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          nullable: true
+        refund_rate:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+          nullable: true
+        custom_values: {}
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - customer_name
+      - customer_phone
+      - deposit_amount
+      - duration_minutes
+      - end_at
+      - price_final
+      - provider_display_name
+      - provider_id
+      - public_id
+      - service_id
+      - service_name
+      - start_at
     BusinessCategory:
       type: object
       properties:
@@ -2534,6 +2633,29 @@ components:
       required:
       - password
       - phone_number
+    PaginatedBusinessBookingList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/BusinessBooking'
     PaginatedBusinessList:
       type: object
       required:

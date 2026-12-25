@@ -15,6 +15,7 @@ from appointments.views.customer_bookings import (
     CustomerBookingDetailView,
     CustomerBookingListView,
 )
+from appointments.views.business_bookings import BusinessBookingListView
 from appointments.views.timeline import AppointmentTimelineView
 from appointments.views.receipts import (
     BusinessReceiptListView,
@@ -121,6 +122,7 @@ urlpatterns = [
     path("api/v1/receipts/<int:receipt_pk>/image/", ReceiptImageView.as_view(), name="receipt-image"),
     path("api/v1/businesses/<int:business_pk>/receipts/", BusinessReceiptListView.as_view(), name="business-receipt-list"),
     path("api/v1/businesses/<int:business_pk>/receipts/<int:receipt_pk>/<str:action>/", BusinessReceiptReviewView.as_view(), name="business-receipt-review"),
+    path("api/v1/businesses/<int:business_pk>/bookings/", BusinessBookingListView.as_view(), name="business-booking-list"),
     path("api/v1/businesses/<int:business_pk>/services/", service_list, name="service-list"),
     path("api/v1/businesses/<int:business_pk>/services/<int:pk>/", service_detail, name="service-detail"),
     path("api/v1/businesses/<int:business_pk>/providers/", provider_list, name="provider-list"),

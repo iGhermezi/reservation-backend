@@ -5,7 +5,7 @@ from rest_framework.test import APITestCase
 
 from accounts.models import User
 from appointments.models import Appointment
-from businesses.models import Business
+from businesses.models import Business, Membership, PERMISSIONS
 from catalog.models import Provider, Service
 
 
@@ -121,3 +121,174 @@ class CustomerBookingReadTests(APITestCase):
         )
 
         self.assertEqual(response.status_code, 404)
+
+
+class BusinessBookingListTests(APITestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user("+989120001001", password="x")
+        self.staff_with_permission = User.objects.create_user(
+            "+989120001002",
+            password="x",
+        )
+        self.staff_without_permission = User.objects.create_user(
+            "+989120001003",
+            password="x",
+        )
+        self.other_member = User.objects.create_user("+989120001004", password="x")
+        self.customer = User.objects.create_user("+989120001005", password="x")
+        self.business = Business.objects.create(
+            name="Panel clinic",
+            slug="panel-clinic",
+            city="Kerman",
+        )
+        self.other_business = Business.objects.create(
+            name="Other clinic",
+            slug="other-clinic",
+            city="Tehran",
+        )
+        Membership.objects.create(
+            user=self.owner,
+            business=self.business,
+            role=Membership.Role.OWNER,
+            permissions=list(PERMISSIONS),
+        )
+        Membership.objects.create(
+            user=self.staff_with_permission,
+            business=self.business,
+            role=Membership.Role.STAFF,
+            permissions=["appointments.view"],
+        )
+        Membership.objects.create(
+            user=self.staff_without_permission,
+            business=self.business,
+            role=Membership.Role.STAFF,
+            permissions=[],
+        )
+        Membership.objects.create(
+            user=self.other_member,
+            business=self.other_business,
+            role=Membership.Role.STAFF,
+            permissions=["appointments.view"],
+        )
+        self.provider = Provider.objects.create(
+            business=self.business,
+            display_name="Panel provider",
+        )
+        self.other_provider = Provider.objects.create(
+            business=self.other_business,
+            display_name="Other provider",
+        )
+        self.service = Service.objects.create(
+            business=self.business,
+            name="Panel service",
+            price=500000,
+            duration_minutes=20,
+            deposit_amount=100000,
+        )
+        self.other_service = Service.objects.create(
+            business=self.other_business,
+            name="Other service",
+            price=500000,
+            duration_minutes=20,
+            deposit_amount=100000,
+        )
+        tz = timezone.get_current_timezone()
+        self.first_start = timezone.make_aware(
+            datetime(2026, 1, 10, 9, 0),
+            tz,
+        )
+        self.second_start = timezone.make_aware(
+            datetime(2026, 1, 11, 10, 0),
+            tz,
+        )
+        self.first = self.create_booking(
+            self.business,
+            self.provider,
+            self.service,
+            self.first_start,
+            Appointment.Status.CONFIRMED,
+        )
+        self.second = self.create_booking(
+            self.business,
+            self.provider,
+            self.service,
+            self.second_start,
+            Appointment.Status.CANCELLED,
+        )
+        self.other = self.create_booking(
+            self.other_business,
+            self.other_provider,
+            self.other_service,
+            self.second_start,
+            Appointment.Status.CONFIRMED,
+        )
+
+    def create_booking(self, business, provider, service, start_at, status):
+        return Appointment.objects.create(
+            business=business,
+            customer=self.customer,
+            provider=provider,
+            service=service,
+            start_at=start_at,
+            end_at=start_at + timedelta(minutes=20),
+            duration_minutes=20,
+            price_final=500000,
+            deposit_amount=100000,
+            status=status,
+            name_snapshot="Snapshot Name",
+            phone_snapshot="09120000000",
+            custom_values={"symptom": "test"},
+        )
+
+    def url(self):
+        return f"/api/v1/businesses/{self.business.pk}/bookings/"
+
+    def test_owner_and_staff_with_permission_see_business_bookings(self):
+        for user in (self.owner, self.staff_with_permission):
+            with self.subTest(user=user.phone_number):
+                self.client.force_authenticate(user)
+                response = self.client.get(self.url())
+                self.assertEqual(response.status_code, 200)
+                ids = [item["public_id"] for item in response.data["results"]]
+                self.assertEqual(ids, [str(self.first.public_id), str(self.second.public_id)])
+                self.assertEqual(response.data["results"][0]["customer_name"], "Snapshot Name")
+
+    def test_anonymous_member_and_permission_authorization(self):
+        self.client.force_authenticate(None)
+        response = self.client.get(self.url())
+        self.assertEqual(response.status_code, 401)
+
+        self.client.force_authenticate(self.staff_without_permission)
+        response = self.client.get(self.url())
+        self.assertEqual(response.status_code, 403)
+
+        self.client.force_authenticate(self.other_member)
+        response = self.client.get(self.url())
+        self.assertEqual(response.status_code, 403)
+
+    def test_status_and_date_filters(self):
+        self.client.force_authenticate(self.owner)
+        response = self.client.get(self.url(), {"status": "confirmed"})
+        self.assertEqual(
+            [item["public_id"] for item in response.data["results"]],
+            [str(self.first.public_id)],
+        )
+
+        response = self.client.get(
+            self.url(),
+            {"date_from": "2026-01-11", "date_to": "2026-01-11"},
+        )
+        self.assertEqual(
+            [item["public_id"] for item in response.data["results"]],
+            [str(self.second.public_id)],
+        )
+
+    def test_provider_filter_and_other_business_never_leaks(self):
+        self.client.force_authenticate(self.owner)
+        response = self.client.get(
+            self.url(),
+            {"provider": self.provider.pk},
+        )
+        ids = [item["public_id"] for item in response.data["results"]]
+        self.assertEqual(ids, [str(self.first.public_id), str(self.second.public_id)])
+        self.assertNotIn(str(self.other.public_id), ids)
