@@ -1,14 +1,21 @@
 <script setup>
+import { computed } from 'vue'
+import { useRoute } from 'vue-router'
+import { getAccessToken } from '../../../api/auth.js'
 import IconUser from '../../icons/IconUser.vue'
 import IconStore from '../../icons/IconStore.vue'
 import IconArrow from '../../icons/IconArrow.vue'
+
+const route = useRoute()
+// با هر تغییر صفحه دوباره بررسی می‌شود
+const loggedIn = computed(() => !!(route.path && getAccessToken()))
 </script>
 
 <template>
   <div class="actions">
-    <RouterLink to="/login" class="actions__login">
+    <RouterLink :to="loggedIn ? '/my-bookings' : '/login'" class="actions__login">
       <IconUser class="actions__icon" />
-      <span class="actions__text">ورود</span>
+      <span class="actions__text">{{ loggedIn ? 'رزروهای من' : 'ورود' }}</span>
     </RouterLink>
 
     <span class="actions__sep" aria-hidden="true"></span>

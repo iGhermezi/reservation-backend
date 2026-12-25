@@ -262,6 +262,7 @@ async function send() {
         <p v-if="receipt">{{ receipt }}</p>
       </template>
       <p v-else>رزرو شما ثبت شد.</p>
+      <RouterLink v-if="created" to="/my-bookings">رزروهای من</RouterLink>
       <button type="button" class="pp-btn ghost" @click="s.sent = false; reset()">رزرو جدید</button>
     </div>
 

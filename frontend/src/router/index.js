@@ -71,6 +71,7 @@ const routes = [
       { path: 'listings', name: 'listings', component: () => import('../views/ListingsView.vue') },
       // صفحه‌ی جزئیات آگهی هنوز ساخته نشده است
       { path: 'listings/:id', redirect: { name: 'listings' } },
+      { path: 'my-bookings', name: 'my-bookings', component: () => import('../views/MyBookingsPage.vue') },
       { path: 'about', name: 'about', component: () => import('../views/AboutPage.vue') },
       { path: 'legal', name: 'legal', component: () => import('../views/LegalPage.vue') },
       { path: 'terms', redirect: '/legal' },
