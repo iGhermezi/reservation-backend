@@ -363,8 +363,8 @@ export async function createBooking(slug, booking) {
 export async function fetchFreeSlots({ date, provider, service }) {
   const q = new URLSearchParams({ date, provider, service })
   const r = await fetch(`/api/v1/free-slots/?${q}`)
-  if (!r.ok) return []
-  const data = await r.json().catch(() => ({}))
+  if (!r.ok) throw new Error('free-slots')
+  const data = await r.json()
   return data.slots ?? []
 }
 

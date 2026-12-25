@@ -47,10 +47,23 @@ const isoDate = () => {
 }
 const startIso = () => `${isoDate()}T${pad2(Math.floor(+s.slot / 60))}:${pad2(+s.slot % 60)}:00+03:30`
 
+const slotsLoading = ref(false), slotsError = ref(false)
+let slotsRequest = 0
 watch(() => [s.item, s.date], async () => {
+  const request = ++slotsRequest // جواب درخواست‌های قدیمی نادیده گرفته می‌شود
   remoteSlots.value = []
+  slotsError.value = false
+  slotsLoading.value = false
   if (!realMode || !s.date || !svc.value || !providerId.value) return
-  remoteSlots.value = await fetchFreeSlots({ date: isoDate(), provider: providerId.value, service: svc.value.id })
+  slotsLoading.value = true
+  try {
+    const slots = await fetchFreeSlots({ date: isoDate(), provider: providerId.value, service: svc.value.id })
+    if (request === slotsRequest) remoteSlots.value = slots
+  } catch {
+    if (request === slotsRequest) slotsError.value = true
+  } finally {
+    if (request === slotsRequest) slotsLoading.value = false
+  }
 })
 const unitsOf = (n) => (model === 'range' ? UNITS.filter((u) => (pg.range.units[n] ?? []).includes(u.id)) : [])
 const units = computed(() => unitsOf(s.item))
@@ -306,6 +319,8 @@ async function send() {
             <button v-for="x in slotList" :key="x.m" type="button" class="bk-slot" :class="{ on: s.slot === x.m, busy: x.busy }" :disabled="!s.date || x.busy || !slotOk(x.m)" :title="x.busy ? 'پر شده' : ''" @click="s.slot = x.m">{{ hm(x.m) }}</button>
           </div>
           <p v-if="!s.date" class="pp-note">اول یک روز را انتخاب کنید.</p>
+          <p v-else-if="slotsLoading" class="pp-note" role="status">در حال بارگذاری ساعت‌ها…</p>
+          <p v-else-if="slotsError" class="pp-note" role="alert">دریافت ساعت‌ها ناموفق بود؛ صفحه را تازه کنید.</p>
           <p v-else-if="model === 'timed' && !slotList.length" class="pp-note">برای این روز نوبت خالی باقی نمانده است.</p>
           <p v-else-if="model === 'timed' && tMode === 'fixed' && slotList.some((x) => x.busy)" class="pp-note">نوبت‌های خط‌خورده پر شده‌اند.</p>
         </template>
