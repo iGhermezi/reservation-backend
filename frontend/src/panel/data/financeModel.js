@@ -4,7 +4,7 @@ import { monthNames } from './jalali.js'
 export const PAY_STATUS = { pending: 'در انتظار تأیید', approved: 'تأیید شده', rejected: 'رد شده' }
 
 export const PAY_PILL = { pending: 'pending', approved: 'confirmed', rejected: 'cancelled' }
-export const REJECT_REASONS = ['مبلغ رسید با بیعانه برابر نیست', 'تصویر رسید خوانا نیست', 'رسید معتبر نیست یا مربوط به این پرداخت نیست']
+export const REJECT_REASONS = ['مبلغ رسید کمتر از بیعانه است', 'تصویر رسید خوانا نیست', 'رسید معتبر نیست یا مربوط به این پرداخت نیست']
 
 export const toman = (n) => M.fa(Math.round(n).toLocaleString('en-US').replace(/,/g, '٬'))
 export const dateFa = (dn) => { const j = M.jOf(dn); return `${M.fa(j.jd)} ${monthNames[j.jm - 1]} ${M.fa(j.jy)}` }
