@@ -270,7 +270,7 @@ export async function publishPage() {
 function fromPublicApi(data) {
   const b = data.business
   const services = data.services ?? []
-  const timed = { start: '09:00', end: '17:00', gap: 0, dur: {}, mode: '', slotDur: null, off: [6] }
+  const timed = { start: '09:00', end: '17:00', gap: 0, dur: {}, mode: '', slotDur: null, off: [] }
   const pricing = {}
 
   for (const s of services) {
