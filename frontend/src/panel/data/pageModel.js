@@ -3,11 +3,7 @@ import { defaults } from './scheduleRules.js'
 export const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6]
 export const CATS = { car: 'اجاره خودرو', clinic: 'پزشکی و درمانی', garage: 'خدمات و تعمیرات', house: 'اقامتگاه و ملک', beauty: 'آرایشی و زیبایی', storage: 'اجاره کالا و انبار', other: 'سایر' }
 export const MODES = { onsite: 'فقط حضوری', remote: 'فقط دورکاری', both: 'حضوری و دورکاری' }
-export const CANCEL = [
-  ['refund', 'بیعانه برگردانده می‌شود', 'اگر مشتری لغو کند، مبلغ بیعانه به او برمی‌گردد.'],
-  ['none', 'بیعانه برگردانده نمی‌شود', 'با لغو رزرو، بیعانه سوخت می‌شود.'],
-  ['credit', 'از هزینه‌ی بعدی کم می‌شود', 'بیعانه برگشت نمی‌خورد، ولی در رزرو بعدی مشتری از قیمت کسر می‌شود.'],
-]
+export const REFUND_RULE = 'قانون بازپرداخت برای همه یکسان است: اگر مشتری بیش از ۲۴ ساعت مانده لغو کند ۸۵٪ بیعانه، بین ۶ تا ۲۴ ساعت ۵۰٪ و کمتر از ۶ ساعت هیچ مبلغی برنمی‌گردد.'
 export const MAX_PHOTOS = 4
 export const MAX_GALLERY = 8
 
@@ -90,7 +86,6 @@ export function pageIssues(e, model) {
     else if (!(p.cap >= 1)) out.push(`${n}: ظرفیت را وارد کنید.`)
     else if (p.free === false && !(p.fee >= 1)) out.push(`${n}: مبلغ بیعانه را وارد کنید.`)
     else if (p.free === false && p.fee > Math.min(...prices)) out.push(`${n}: بیعانه نباید از کمترین قیمت بیشتر باشد.`)
-    else if (p.free === false && !p.cancel) out.push(`${n}: شرایط لغو را انتخاب کنید.`)
     else if (m.on && !m.days.length) out.push(`${n}: حداقل یک روز هفته را انتخاب کنید.`)
   }
   return out

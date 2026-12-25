@@ -71,10 +71,9 @@ const prices = (n) => {
   if (model !== 'range') return [{ l: model === 'capacity' ? 'هر نفر' : '', v: p.one }]
   return UNITS.filter((u) => p[u.id]).map((u) => ({ l: u.label, v: p[u.id] }))
 }
-const CAN = { refund: 'قابل بازگشت', none: 'غیرقابل بازگشت', credit: 'کسر از هزینه‌ی بعدی' }
 const deposit = (n) => {
   const p = page.pricing[n]
-  return !p || p.free ? 'رزرو رایگان' : `بیعانه ${money(p.fee)} · ${CAN[p.cancel]}`
+  return !p || p.free ? 'رزرو رایگان' : `بیعانه ${money(p.fee)}`
 }
 
 const link = pf ? `taima.ir/b/${pf.slug}` : ''

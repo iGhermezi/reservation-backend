@@ -11,11 +11,6 @@ const router = useRouter()
 pruneSchedule()
 
 const model = draft.bookingModel
-const CANCEL = [
-  ['refund', 'بیعانه برگردانده می‌شود', 'اگر مشتری لغو کند، مبلغ بیعانه به او برمی‌گردد.'],
-  ['none', 'بیعانه برگردانده نمی‌شود', 'با لغو رزرو، بیعانه سوخت می‌شود.'],
-  ['credit', 'از هزینه‌ی بعدی کم می‌شود', 'بیعانه برگشت نمی‌خورد، ولی در رزرو بعدی مشتری از قیمت کسر می‌شود.'],
-]
 const capLabel = { timed: 'ظرفیت هم‌زمان (نفر)', capacity: 'ظرفیت کلاس (نفر)' }[model] ?? 'ظرفیت هم‌زمان (تعداد)'
 const priceHint = { timed: 'برای هر نوبت', capacity: 'برای هر نفر' }
 
@@ -25,7 +20,7 @@ const keysOf = (name) =>
     : [{ id: 'one', l: `قیمت (${priceHint[model] ?? 'هر مورد'})` }]
 
 for (const n of draft.items) {
-  const p = (draft.pricing[n] ??= { prices: {}, cap: 1, free: null, fee: null, cancel: null })
+  const p = (draft.pricing[n] ??= { prices: {}, cap: 1, free: null, fee: null })
   for (const k of keysOf(n)) p.prices[k.id] ??= null
 }
 
@@ -51,7 +46,6 @@ function issueOf(n) {
   if (p.free === false) {
     if (!(p.fee >= 1)) return 'مبلغ بیعانه را وارد کنید'
     if (p.fee > Math.min(...prices)) return 'بیعانه نباید از کمترین قیمت بیشتر باشد'
-    if (!p.cancel) return 'شرایط لغو را انتخاب کنید'
   }
   return ''
 }
@@ -64,7 +58,7 @@ const back = () => router.push({ name: model === 'timed' ? 'business-schedule-ti
 </script>
 
 <template>
-  <SetupFrame :current="4" title="قیمت و ظرفیت" sub="برای هر مورد قیمت، ظرفیت، هزینه‌ی رزرو و شرایط لغو را مشخص کنید.">
+  <SetupFrame :current="4" title="قیمت و ظرفیت" sub="برای هر مورد قیمت، ظرفیت، هزینه‌ی رزرو را مشخص کنید.">
     <div class="sc-head">
       <h2>قیمت‌گذاری و ظرفیت</h2>
       <span>هر مورد جدا</span>
@@ -116,16 +110,9 @@ const back = () => router.push({ name: model === 'timed' ? 'business-schedule-ti
                 <small>تومان</small>
               </label>
             </div>
-            <div class="pr-sec">
-              <span class="sc-fl">اگر مشتری بعد از پرداخت بیعانه لغو کند</span>
-              <div class="pr-opts" role="radiogroup">
-                <button v-for="[id, t, d] in CANCEL" :key="id" type="button" role="radio" class="pr-opt" :class="{ on: draft.pricing[n].cancel === id }" :aria-checked="draft.pricing[n].cancel === id" @click="draft.pricing[n].cancel = id">
-                  <b>{{ t }}</b><span>{{ d }}</span>
-                </button>
-              </div>
-            </div>
+            <p class="pr-note">قانون بازپرداخت برای همه یکسان است: اگر مشتری بیش از ۲۴ ساعت مانده لغو کند ۸۵٪ بیعانه، بین ۶ تا ۲۴ ساعت ۵۰٪ و کمتر از ۶ ساعت هیچ مبلغی برنمی‌گردد.</p>
           </template>
-          <p v-else-if="draft.pricing[n].free === true" class="pr-note">رزرو بدون پرداخت انجام می‌شود و شرایط لغو لازم نیست.</p>
+          <p v-else-if="draft.pricing[n].free === true" class="pr-note">رزرو بدون پرداخت انجام می‌شود.</p>
         </div>
       </div>
 

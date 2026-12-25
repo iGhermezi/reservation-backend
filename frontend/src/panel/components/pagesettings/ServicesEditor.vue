@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { pageStore } from '../../stores/pageDraft.js'
-import { ALL_DAYS, CANCEL, MAX_PHOTOS, emptyMeta, emptyPricing, pageIssues } from '../../data/pageModel.js'
+import { ALL_DAYS, REFUND_RULE, MAX_PHOTOS, emptyMeta, emptyPricing, pageIssues } from '../../data/pageModel.js'
 import { UNITS, weekDays } from '../../data/scheduleRules.js'
 import { readImage } from '../../composables/images.js'
 import { toast } from '../../composables/toast.js'
@@ -109,11 +109,7 @@ async function addPhotos(n, e) {
           <label class="tm-in"><span>مبلغ بیعانه</span>
             <span class="tm-money"><input type="text" inputmode="numeric" :value="show(w.pricing[n].fee)" placeholder="۰" @input="money(w.pricing[n], 'fee', $event)" /><small>تومان</small></span>
           </label>
-          <div class="tm-fl"><span class="tm-fl__lab">اگر مشتری بعد از پرداخت بیعانه لغو کند</span>
-            <div class="tm-opts" role="radiogroup">
-              <button v-for="[id, t, d] in CANCEL" :key="id" role="radio" class="tm-opt" :class="{ on: w.pricing[n].cancel === id }" :aria-checked="w.pricing[n].cancel === id" @click="w.pricing[n].cancel = id"><b>{{ t }}</b><span>{{ d }}</span></button>
-            </div>
-          </div>
+          <p class="tm-note">{{ REFUND_RULE }}</p>
         </template>
 
         <div class="tm-fl"><span class="tm-fl__lab">روزهایی از هفته که این فعالیت ارائه می‌شود</span>
