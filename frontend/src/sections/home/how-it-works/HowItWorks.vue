@@ -296,10 +296,10 @@ onBeforeUnmount(() => {
 
   .intro__text {
     display: -webkit-box;
-    margin-top: 10px;
+   -webkit-line-clamp: 2;
+    line-clamp: 2;
+   -webkit-box-orient: vertical;
     overflow: hidden;
-    -webkit-line-clamp: 4;
-    -webkit-box-orient: vertical;
     font-size: 12.5px;
     line-height: 1.9;
   }

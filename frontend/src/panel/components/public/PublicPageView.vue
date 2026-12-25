@@ -1,4 +1,5 @@
 <script setup>
+import { fullAddress } from '../../../utils/address.js'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
@@ -71,16 +72,15 @@ const prices = (n) => {
   if (model !== 'range') return [{ l: model === 'capacity' ? 'هر نفر' : '', v: p.one }]
   return UNITS.filter((u) => p[u.id]).map((u) => ({ l: u.label, v: p[u.id] }))
 }
-const CAN = { refund: 'قابل بازگشت', none: 'غیرقابل بازگشت', credit: 'کسر از هزینه‌ی بعدی' }
 const deposit = (n) => {
   const p = page.pricing[n]
-  return !p || p.free ? 'رزرو رایگان' : `بیعانه ${money(p.fee)} · ${CAN[p.cancel]}`
+  return !p || p.free ? 'رزرو رایگان' : `بیعانه ${money(p.fee)}`
 }
 
-const link = pf ? `taima.ir/b/${pf.slug}` : ''
+const link = pf ? `${window.location.host}/b/${pf.slug}` : ''
 const copied = ref(false)
 async function copy() {
-  const full = `https://${link}`
+  const full = `${window.location.origin}/b/${pf.slug}`
   try { await navigator.clipboard.writeText(full) } catch {
     const t = document.createElement('textarea'); t.value = full; document.body.append(t); t.select(); document.execCommand('copy'); t.remove()
   }
@@ -105,7 +105,7 @@ onMounted(async () => {
   if (!mapEl.value || !loc?.pin) return
   const at = [loc.pin.lat, loc.pin.lng]
   map = L.map(mapEl.value, { zoomControl: false, attributionControl: false, dragging: false, scrollWheelZoom: false, doubleClickZoom: false, touchZoom: false, keyboard: false }).setView(at, 15)
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', { maxZoom: 19 }).addTo(map)
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map)
   L.marker(at, { icon: L.divIcon({ className: 'pp-pin', html: '<i></i>', iconSize: [30, 40], iconAnchor: [15, 38] }) }).addTo(map)
 })
 onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); map?.remove() })
@@ -152,7 +152,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); map?.remov
               </div>
               <div v-if="loc?.province" class="pp-box">
                 <h4>موقعیت مکانی</h4>
-                <p class="pp-addr"><svg viewBox="0 0 24 24"><path :d="IC.pin" /></svg>{{ loc.province }}<template v-if="loc.city">، {{ loc.city }}</template><template v-if="loc.address">، {{ loc.address }}</template></p>
+                <p class="pp-addr"><svg viewBox="0 0 24 24"><path :d="IC.pin" /></svg>{{ fullAddress(loc) }}</p>
                 <div v-if="loc.pin" class="pp-map"><div ref="mapEl" /><a :href="`https://www.google.com/maps?q=${loc.pin.lat},${loc.pin.lng}`" target="_blank" rel="noopener">مسیریابی</a></div>
                 <p v-else class="pp-note">{{ MODES[loc.mode] }}</p>
               </div>

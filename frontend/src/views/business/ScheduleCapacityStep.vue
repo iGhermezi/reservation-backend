@@ -11,6 +11,7 @@ const router = useRouter()
 
 pruneSchedule()
 const c = draft.capacity
+if (c) c.brk = 0
 const breaks = [0, 5, 10, 15, 30]
 
 draft.items.forEach((n) => { c.classes[n] ??= { s: '16:00', e: '18:00', d: [] } })
@@ -54,13 +55,8 @@ const ready = computed(() => draft.items.length > 0 && !issue.value)
     <template v-else>
       <div class="sc-field">
         <span class="sc-lab">زمان استراحت</span>
-        <div class="sc-chips" role="radiogroup" aria-label="زمان استراحت">
-          <button
-            v-for="b in breaks" :key="b" type="button" role="radio"
-            class="sc-chip" :class="{ on: c.brk === b }" :aria-checked="c.brk === b"
-            @click="c.brk = b"
-          >{{ mins(b) }}</button>
-        </div>
+        <!-- در بک‌اند ذخیره نمی‌شود -->
+        <p class="sc-hint">به‌زودی</p>
       </div>
 
       <div class="sc-field">

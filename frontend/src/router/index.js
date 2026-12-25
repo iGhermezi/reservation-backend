@@ -20,7 +20,7 @@ const stepsFlow = [
 const routes = [
   { path: '/login', name: 'login', component: LoginPage },
   { path: '/business/login', name: 'business-login', component: LoginPage },
-  { path: '/verify-code', name: 'verify-code', component: VerifyCodePage },
+  { path: '/verify-code', name: 'verify-code', component: VerifyCodePage, beforeEnter: (to) => (to.query.phone ? true : { name: 'login' }) },
   { path: '/business-register', name: 'business-register', component: BusinessRegisterPage },
   { path: '/set-password', name: 'set-password', component: SetPasswordPage },
   { path: '/create-business', name: 'create-business', component: CreateBusinessPage },
@@ -44,8 +44,8 @@ const routes = [
       { path: 'schedule', name: 'business-schedule', component: () => import('../views/business/ScheduleModelStep.vue') },
       { path: 'schedule/timed', name: 'business-schedule-timed', component: () => import('../views/business/ScheduleTimedStep.vue') },
       { path: 'schedule/capacity', name: 'business-schedule-capacity', component: () => import('../views/business/ScheduleCapacityStep.vue') },
-      { path: 'schedule/units', name: 'business-schedule-units', component: () => import('../views/business/ScheduleUnitsStep.vue') },
-      { path: 'schedule/rules', name: 'business-schedule-rules', component: () => import('../views/business/ScheduleRulesStep.vue') },
+      { path: 'schedule/units', name: 'business-schedule-units', redirect: { name: 'business-schedule' } },
+      { path: 'schedule/rules', name: 'business-schedule-rules', redirect: { name: 'business-schedule' } },
       { path: 'pricing', name: 'business-pricing', component: () => import('../views/business/PricingStep.vue') },
       { path: 'profile', name: 'business-profile', component: () => import('../views/business/ProfileStep.vue') },
     ],
@@ -71,11 +71,12 @@ const routes = [
       { path: 'listings', name: 'listings', component: () => import('../views/ListingsView.vue') },
       // صفحه‌ی جزئیات آگهی هنوز ساخته نشده است
       { path: 'listings/:id', redirect: { name: 'listings' } },
+      { path: 'my-bookings', name: 'my-bookings', component: () => import('../views/MyBookingsPage.vue') },
       { path: 'about', name: 'about', component: () => import('../views/AboutPage.vue') },
       { path: 'legal', name: 'legal', component: () => import('../views/LegalPage.vue') },
       { path: 'terms', redirect: '/legal' },
       { path: 'privacy', redirect: { path: '/legal', hash: '#privacy' } },
-      { path: ':pathMatch(.*)*', redirect: '/' },
+      { path: ':pathMatch(.*)*', component: () => import('../views/NotFoundView.vue') },
     ],
   },
 ]

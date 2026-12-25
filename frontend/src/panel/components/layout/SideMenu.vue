@@ -6,7 +6,8 @@ import { t } from '../../i18n.js'
 import { onMounted } from 'vue'
 import { pageStore, loadPageStore } from '../../stores/pageDraft.js'
 import { copyPageLink, sharePageLink } from '../../composables/pageLink.js'
-
+ 
+const host = window.location.host
 defineProps({ open: Boolean, mobile: Boolean })
 defineEmits(['close'])
 onMounted(() => { loadPageStore().catch(() => {}) })
@@ -32,7 +33,7 @@ onMounted(() => { loadPageStore().catch(() => {}) })
       <div v-if="pageStore.full?.profile?.slug" class="tm-side__foot">
         <span class="tm-side__lab">لینک اختصاصی صفحه</span>
         <div class="tm-sidelink">
-          <span class="tm-sidelink__url" dir="ltr"><em>taima.ir/b/</em><b>{{ pageStore.full.profile.slug }}</b></span>
+          <span class="tm-sidelink__url" dir="ltr"><em>{{ host }}/b/</em><b>{{ pageStore.full.profile.slug }}</b></span>
           <button type="button" class="tm-sidelink__btn" aria-label="کپی لینک" title="کپی" @click="copyPageLink(pageStore.full.profile.slug)"><NavIcon name="copy" /></button>
           <button type="button" class="tm-sidelink__btn gold" aria-label="اشتراک‌گذاری لینک" title="اشتراک‌گذاری" @click="sharePageLink(pageStore.full.profile.slug, pageStore.full.profile.name)"><NavIcon name="share" /></button>
         </div>

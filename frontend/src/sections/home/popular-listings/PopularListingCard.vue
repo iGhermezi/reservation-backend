@@ -289,6 +289,7 @@ const hasDistance = computed(
 .pop__title {
   display: -webkit-box;
   -webkit-line-clamp: 2;
+  line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
   font-size: clamp(15px, 4.4cqw, 25px);

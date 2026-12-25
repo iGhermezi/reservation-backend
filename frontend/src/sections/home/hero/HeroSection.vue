@@ -13,7 +13,7 @@ const router = useRouter()
 const route = useRoute()
 const root = ref(null)
 
-// دسته‌ی انتخاب‌شده در منو همراه کاربر به صفحه‌ی آگهی‌ها می‌رود؛ استان‌ها بین دو صفحه مشترک‌اند
+
 function goListings(extra = {}) {
   const query = { category: route.query.category, ...extra }
   router.push({ name: 'listings', query })
@@ -44,7 +44,7 @@ function scrollDown() {
 
     <HeroWave class="hero__wave" />
 
-    <!-- tablet + phone only -->
+    
     <button class="hero__scroll" type="button" aria-label="رفتن به پایین صفحه" @click="scrollDown">
       <span class="hero__mouse" aria-hidden="true"><i></i></span>
       <span>اسکرول کنید</span>

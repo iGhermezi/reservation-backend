@@ -24,6 +24,8 @@ const blocks = ref([])
 const days = ref({})
 
 onMounted(async () => {
+  const success = sessionStorage.getItem('taima_publish_success')
+  if (success) { sessionStorage.removeItem('taima_publish_success'); toast(success) }
   const warning = sessionStorage.getItem('taima_publish_warning')
   if (warning) { sessionStorage.removeItem('taima_publish_warning'); toast(warning, 'err') }
   try {

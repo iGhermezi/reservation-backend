@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { pageStore } from '../../stores/pageDraft.js'
-import { ALL_DAYS, CANCEL, MAX_PHOTOS, emptyMeta, emptyPricing, pageIssues } from '../../data/pageModel.js'
+import { ALL_DAYS, REFUND_RULE, MAX_PHOTOS, emptyMeta, emptyPricing, pageIssues } from '../../data/pageModel.js'
 import { UNITS, weekDays } from '../../data/scheduleRules.js'
 import { readImage } from '../../composables/images.js'
 import { toast } from '../../composables/toast.js'
@@ -24,7 +24,7 @@ const toggle = (n) => { const s = new Set(opened.value); s.has(n) ? s.delete(n) 
 
 const issueOf = (n) => pageIssues(w.value, model.value).find((m) => m.startsWith(`${n}:`))?.replace(`${n}: `, '') ?? ''
 const minPrice = (n) => Math.min(...Object.values(w.value.pricing[n].prices).filter((v) => v >= 1), Infinity)
-const priceLine = (n) => { const m = minPrice(n); const p = m === Infinity ? 'قیمت وارد نشده' : `${model.value === 'range' ? 'از ' : ''}${fa(m)} تومان`; return w.value.meta[n].showPrice ? p : `${p} · مخفی` }
+const priceLine = (n) => { const m = minPrice(n); const p = m === Infinity ? 'قیمت وارد نشده' : `${model.value === 'range' ? 'از ' : ''}${fa(m)} تومان`; return p }
 const depositLine = (n) => { const p = w.value.pricing[n]; return p.free ? 'رزرو رایگان' : `بیعانه ${p.fee ? fa(p.fee) : '؟'} تومان` }
 const daysLine = (n) => { const d = w.value.meta[n].days; return d.length === 7 ? 'همه‌ی روزها' : d.length ? [...d].sort((a, b) => a - b).map((i) => weekDays[i]).join('، ') : 'هیچ روزی' }
 
@@ -93,13 +93,11 @@ async function addPhotos(n, e) {
         </div>
 
         <div class="tm-rule">
-          <div><b>نمایش قیمت در صفحه</b><small>{{ w.meta[n].showPrice ? 'مشتری قیمت را می‌بیند.' : 'قیمت پنهان است؛ فقط مبلغ بیعانه و جمع هزینه هنگام رزرو دیده می‌شود.' }}</small></div>
-          <button class="tm-switch" :class="{ on: w.meta[n].showPrice }" role="switch" :aria-checked="w.meta[n].showPrice" :aria-label="`نمایش قیمت ${n}`" @click="w.meta[n].showPrice = !w.meta[n].showPrice"><i /></button>
+          <div><b>نمایش یا پنهان کردن قیمت <small>به‌زودی</small></b><small>فعلاً قیمت در صفحه به مشتری نشان داده می‌شود.</small></div>
         </div>
 
         <div class="tm-rule">
-          <div><b>نیاز به تأیید شما قبل از قطعی شدن</b><small>{{ w.meta[n].needsApproval ? 'هر رزرو جدید در انتظار تأیید می‌ماند تا شما در «مشتریان» تأیید کنید.' : 'رزرو بعد از ثبت توسط مشتری، خودکار تأیید می‌شود.' }}</small></div>
-          <button class="tm-switch" :class="{ on: w.meta[n].needsApproval }" role="switch" :aria-checked="!!w.meta[n].needsApproval" :aria-label="`تأیید دستی رزرو ${n}`" @click="w.meta[n].needsApproval = !w.meta[n].needsApproval"><i /></button>
+          <div><b>تأیید دستی رزرو <small>به‌زودی</small></b><small>فعلاً این گزینه قابل تنظیم نیست.</small></div>
         </div>
 
         <div class="tm-fl"><span class="tm-fl__lab">نوع رزرو</span>
@@ -109,11 +107,7 @@ async function addPhotos(n, e) {
           <label class="tm-in"><span>مبلغ بیعانه</span>
             <span class="tm-money"><input type="text" inputmode="numeric" :value="show(w.pricing[n].fee)" placeholder="۰" @input="money(w.pricing[n], 'fee', $event)" /><small>تومان</small></span>
           </label>
-          <div class="tm-fl"><span class="tm-fl__lab">اگر مشتری بعد از پرداخت بیعانه لغو کند</span>
-            <div class="tm-opts" role="radiogroup">
-              <button v-for="[id, t, d] in CANCEL" :key="id" role="radio" class="tm-opt" :class="{ on: w.pricing[n].cancel === id }" :aria-checked="w.pricing[n].cancel === id" @click="w.pricing[n].cancel = id"><b>{{ t }}</b><span>{{ d }}</span></button>
-            </div>
-          </div>
+          <p class="tm-note">{{ REFUND_RULE }}</p>
         </template>
 
         <div class="tm-fl"><span class="tm-fl__lab">روزهایی از هفته که این فعالیت ارائه می‌شود</span>

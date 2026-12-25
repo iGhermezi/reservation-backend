@@ -71,7 +71,7 @@ function onPhoneInput(e) {
 
 async function submitUser() {
   if (!/^09\d{9}$/.test(phone.value)) {
-    error.value = 'شماره موبایل معتبر نیست.'
+    error.value = 'شماره موبایل باید ۱۱ رقم باشد و با ۰۹ شروع شود.'
     return
   }
 
@@ -84,10 +84,14 @@ async function submitUser() {
 }
 
 async function submitBusiness() {
-  if (!/^09\d{9}$/.test(phone.value) || !password.value) {
-    error.value = 'شماره موبایل و رمز عبور را وارد کنید.'
-    return
-  }
+  if (!/^09\d{9}$/.test(phone.value)) {
+  error.value = 'شماره موبایل باید ۱۱ رقم باشد و با ۰۹ شروع شود.'
+  return
+}
+if (!password.value) {
+  error.value = 'رمز عبور را وارد کنید.'
+  return
+}
 
   try {
     await login(phone.value, password.value)
@@ -459,4 +463,4 @@ async function submit() {
   .slide-fwd-enter-active .auth-form > *,
   .slide-back-enter-active .auth-form > * { animation: none; }
 }
-</style>
+</style>

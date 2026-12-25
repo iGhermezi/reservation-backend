@@ -16,58 +16,34 @@ const loading = ref(true)
 const error = ref('')
 const sheet = ref(route.query.filters === '1')
 
-const sorts = { newest: 'جدیدترین', popular: 'پرطرفدارترین', rating: 'بالاترین امتیاز', cheap: 'ارزان‌ترین', expensive: 'گران‌ترین' }
-const ratings = { 4: '۴ به بالا', 4.5: '۴٫۵ به بالا', 4.8: '۴٫۸ به بالا' }
-const ages = { 1: 'امروز', 3: '۳ روز اخیر', 7: 'هفته اخیر' }
 
 // همه فیلترها در آدرس صفحه می‌مانند (قابل اشتراک و دکمه برگشت)
 const param = (key) => computed({
   get: () => String(route.query[key] ?? ''),
   set: (value) => router.replace({ query: { ...route.query, [key]: value || undefined } })
 })
-const q = param('q'), category = param('category'), sort = param('sort'), min = param('min'),
-  max = param('max'), rating = param('rating'), age = param('age'), discount = param('discount')
 
-const toNumber = (text) => Number(text.replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/\D/g, ''))
+
 const normalize = (text) => text.replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/\u200c/g, ' ').toLowerCase()
+const q = param('q'), category = param('category')
 
 const results = computed(() => {
   const words = normalize(q.value).split(' ').filter(Boolean)
-  const low = toNumber(min.value), high = toNumber(max.value)
-  const list = all.value.filter((item) => {
-    const text = normalize([item.title, item.categoryLabel, item.category, item.city, item.area].join(' '))
+  return all.value.filter((item) => {
+    const text = normalize([item.title, item.categoryLabel, item.category, item.city].join(' '))
     return words.every((word) => text.includes(word))
       && matches(item.province)
       && (!category.value || item.slug === category.value)
-      && (!low || item.price >= low)
-      && (!high || (item.price && item.price <= high))
-      && (!rating.value || item.rating >= Number(rating.value))
-      && (!age.value || Date.now() - new Date(item.createdAt) <= Number(age.value) * 86400000 + 60000)
-      && (!discount.value || item.discountPercent > 0)
   })
-  const time = (item) => (item.createdAt ? Date.parse(item.createdAt) : 0)
-  const by = {
-    newest: (a, b) => time(b) - time(a),
-    popular: (a, b) => b.reviewsCount - a.reviewsCount,
-    rating: (a, b) => b.rating - a.rating,
-    cheap: (a, b) => (a.price ?? Infinity) - (b.price ?? Infinity),
-    expensive: (a, b) => (b.price ?? 0) - (a.price ?? 0)
-  }
-  return list.sort(by[sort.value] ?? by.newest)
 })
 
 const chips = computed(() => [
   q.value && ['q', `«${q.value}»`],
-  category.value && ['category', categories.find((c) => c.slug === category.value)?.label],
-  min.value && ['min', `از ${formatNumber(toNumber(min.value))}`],
-  max.value && ['max', `تا ${formatNumber(toNumber(max.value))}`],
-  rating.value && ['rating', `امتیاز ${ratings[rating.value]}`],
-  age.value && ['age', ages[age.value]],
-  discount.value && ['discount', 'تخفیف‌دار']
+  category.value && ['category', categories.find((c) => c.slug === category.value)?.label]
 ].filter(Boolean))
 
 const remove = (key) => router.replace({ query: { ...route.query, [key]: undefined } })
-const clear = () => router.replace({ query: sort.value ? { sort: sort.value } : {} })
+const clear = () => router.replace({ query: {} })
 const search = ({ query }) => (q.value = query)
 
 onMounted(async () => {
@@ -100,26 +76,6 @@ onMounted(async () => {
           <button v-for="c in categories" :key="c.slug" type="button" class="pill" :aria-pressed="category === c.slug"
             @click="category = category === c.slug ? '' : c.slug">{{ c.label }}</button>
         </fieldset>
-        <fieldset>
-          <legend>محدوده قیمت (تومان)</legend>
-          <input v-model.lazy="min" inputmode="numeric" placeholder="از" aria-label="حداقل قیمت" />
-          <input v-model.lazy="max" inputmode="numeric" placeholder="تا" aria-label="حداکثر قیمت" />
-        </fieldset>
-        <fieldset>
-          <legend>امتیاز</legend>
-          <button v-for="(label, key) in ratings" :key="key" type="button" class="pill" :aria-pressed="rating === key"
-            @click="rating = rating === key ? '' : key">{{ label }}</button>
-        </fieldset>
-        <fieldset>
-          <legend>زمان ثبت</legend>
-          <button v-for="(label, key) in ages" :key="key" type="button" class="pill" :aria-pressed="age === key"
-            @click="age = age === key ? '' : key">{{ label }}</button>
-        </fieldset>
-        <label class="check">
-          <input type="checkbox" :checked="discount === '1'" @change="discount = $event.target.checked ? '1' : ''" />
-          فقط تخفیف‌دارها
-        </label>
-
         <button type="button" class="filters__done" @click="sheet = false">
           نمایش {{ formatNumber(results.length) }} آگهی
         </button>
@@ -129,11 +85,6 @@ onMounted(async () => {
         <div class="bar">
           <p aria-live="polite">{{ formatNumber(results.length) }} آگهی</p>
           <button type="button" class="pill bar__toggle" @click="sheet = true">فیلترها</button>
-          <label>مرتب‌سازی
-            <select :value="sort || 'newest'" @change="sort = $event.target.value">
-              <option v-for="(label, key) in sorts" :key="key" :value="key">{{ label }}</option>
-            </select>
-          </label>
         </div>
 
         <div v-if="chips.length" class="chips">

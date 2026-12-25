@@ -1,6 +1,5 @@
 import { toast } from './toast.js'
-
-export const pageUrl = (slug) => `https://taima.ir/b/${slug}`
+export const pageUrl = (slug) => `${window.location.origin}/b/${slug}`
 
 export async function copyPageLink(slug) {
   const url = pageUrl(slug)

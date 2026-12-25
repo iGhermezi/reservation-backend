@@ -1,7 +1,6 @@
 <script setup>
 import { ref } from 'vue'
 import IconHeart from '../../../components/icons/IconHeart.vue'
-import IconStar from '../../../components/icons/IconStar.vue'
 import IconClock from '../../../components/icons/IconClock.vue'
 import IconPin from '../../../components/icons/IconPin.vue'
 import IconStays from '../../../components/icons/IconStays.vue'
@@ -31,15 +30,8 @@ const imageFailed = ref(false)
         {{ [listing.city, listing.area].filter(Boolean).join('، ') }}
       </p>
 
-      <p class="card__rating">
-        <IconStar class="card__star" />
-        <strong>{{ formatNumber(listing.rating) }}</strong>
-        <span>({{ formatNumber(listing.reviewsCount) }} نظر)</span>
-      </p>
-
       <div class="card__footer">
         <p class="card__price">
-          <span v-if="!listing.price">قیمت توافقی</span>
           <strong v-if="listing.price">{{ formatPrice(listing.price) }}</strong>
           <span>{{ listing.priceUnit }}</span>
         </p>

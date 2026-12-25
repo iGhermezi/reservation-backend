@@ -3,8 +3,8 @@ import { getAccessToken } from '../api/auth.js'
 import { apiFetch } from '../api/http.js'
 import { fakePage } from './fakeApi.js'
 // مثل listingsApi: تا وقتی بک‌اند آماده نیست از mock استفاده می‌شود.
-// برای API واقعی در .env بنویس: VITE_USE_MOCK=false
-const useMock = import.meta.env.VITE_USE_MOCK !== 'false'
+// پیش‌فرض API واقعی است؛ برای mock در .env بنویس: VITE_USE_MOCK=true
+const useMock = import.meta.env.VITE_USE_MOCK === 'true'
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -26,16 +26,6 @@ async function pack(url) {
   } catch {
     return null
   }
-}
-
-async function request(path, options) {
-  const response = await fetch(`/api${path}`, {
-    headers: { 'Content-Type': 'application/json' },
-    ...options,
-  })
-  if (response.status === 404) return null
-  if (!response.ok) throw new Error('درخواست ناموفق بود')
-  return response.json()
 }
 
 // ── ارسال به بک‌اند واقعی ──
@@ -178,7 +168,6 @@ function rememberLocal(id, copy) {
   all[id] = {
     ...all[id],
     bookingModel: copy.bookingModel || 'timed',
-    gap: copy.timed?.gap || 0,
     cancel: Object.fromEntries(copy.items.map((n) => [n, copy.pricing[n]?.cancel ?? null])),
   }
   localStorage.setItem('taima_panel_local', JSON.stringify(all))
@@ -198,11 +187,10 @@ async function createRemoteBusiness(copy) {
   )
   // فقط مواردی که صاحب کسب‌وکار «نمایش» را برایشان روشن کرده
   const owner = Object.fromEntries(
-    Object.entries(p.owner)
-      .filter(([k, f]) => k !== 'photo' && f.on && f.v?.trim())
-      .map(([k, f]) => [k, f.v.trim()]),
-  )
-
+  Object.entries(p.owner)
+    .filter(([k]) => k !== 'photo')
+    .map(([k, f]) => [k, { on: !!f.on, v: (f.v ?? '').trim() }]),
+)
   const body = {
     name: p.name,
     slug: p.slug,
@@ -239,12 +227,17 @@ async function createRemoteBusiness(copy) {
 
   const created = await response.json()
   localStorage.setItem('taima_business_id', String(created.id))
-  rememberLocal(created.id, copy)
-
-  const imageError = await uploadImages(created.id, copy)
-  const catalogError = await sendCatalog(created.id, copy)
-  // کسب‌وکار ساخته شده؛ تلاش دوباره «آدرس تکراری» می‌دهد، پس وارد پنل می‌شویم و آنجا هشدار می‌دهیم
-  const problems = [imageError, catalogError].filter(Boolean).join(' | ')
+  // از اینجا به بعد کسب‌وکار ساخته شده؛ هیچ خطایی نباید «انتشار ناموفق» نشان دهد
+  let problems
+  try {
+    rememberLocal(created.id, copy)
+    const imageError = await uploadImages(created.id, copy)
+    const catalogError = await sendCatalog(created.id, copy)
+    problems = [imageError, catalogError].filter(Boolean).join(' | ')
+  } catch {
+    problems = 'بخشی از اطلاعات (مثل عکس‌ها یا خدمت‌ها) ذخیره نشد؛ از پنل بررسی کنید.'
+  }
+  // تلاش دوباره «آدرس تکراری» می‌دهد، پس وارد پنل می‌شویم و آنجا هشدار می‌دهیم
   if (problems) sessionStorage.setItem('taima_publish_warning', `کسب‌وکار ساخته شد ولی ${problems}`)
   return { ok: true }
 }
@@ -277,7 +270,7 @@ export async function publishPage() {
 function fromPublicApi(data) {
   const b = data.business
   const services = data.services ?? []
-  const timed = { start: '09:00', end: '17:00', gap: 0, dur: {}, mode: '', slotDur: null, off: [6] }
+  const timed = { start: '09:00', end: '17:00', gap: 0, dur: {}, mode: '', slotDur: null, off: [] }
   const pricing = {}
 
   for (const s of services) {
@@ -337,7 +330,6 @@ function fromPublicApi(data) {
 
 /** گرفتن صفحه‌ی عمومی با slug — اول از بک‌اند، اگر نبود از نسخهٔ آزمایشی؛ اگر هیچ‌کدام null */
 export async function fetchPage(slug) {
-    if (slug.startsWith('demo-')) return fakePage(slug)
   try {
     const response = await fetch(`/api/v1/public/businesses/${encodeURIComponent(slug)}/`)
     if (response.ok) return fromPublicApi(await response.json())
@@ -354,7 +346,7 @@ export async function fetchBookings(slug) {
     await wait(150)
     return [...(mockBookings.get(slug) ?? [])]
   }
-  return (await request(`/businesses/${encodeURIComponent(slug)}/bookings/`)) ?? []
+  return [] // ساعت‌های خالی را بک‌اند از free-slots می‌دهد
 }
 
 /** ثبت یک رزرو جدید */
@@ -364,18 +356,15 @@ export async function createBooking(slug, booking) {
     mockBookings.set(slug, [...(mockBookings.get(slug) ?? []), booking])
     return booking
   }
-  return request(`/businesses/${encodeURIComponent(slug)}/bookings/`, {
-    method: 'POST',
-    body: JSON.stringify(booking),
-  })
+  throw new Error('رزرو آنلاین این مورد هنوز فعال نیست.')
 }
 
 /** ساعت‌های آزاد از بک‌اند (date به شکل 2026-12-27) — لیستی مثل ["09:00","09:20"] */
 export async function fetchFreeSlots({ date, provider, service }) {
   const q = new URLSearchParams({ date, provider, service })
   const r = await fetch(`/api/v1/free-slots/?${q}`)
-  if (!r.ok) return []
-  const data = await r.json().catch(() => ({}))
+  if (!r.ok) throw new Error('free-slots')
+  const data = await r.json()
   return data.slots ?? []
 }
 
@@ -391,3 +380,27 @@ export async function createRealBooking({ provider, service, startAt }) {
   if (r.status === 409) return { ok: false, message: 'این نوبت دیگر خالی نیست؛ زمان دیگری انتخاب کنید.' }
   return { ok: false, message: await errorText(r) }
 }
+
+// ── رزروهای مشتری ──
+export const uploadReceipt = (id, file) => {
+  const form = new FormData()
+  form.append('file', file)
+  return apiFetch(`${API}/bookings/${id}/receipt/`, { method: 'POST', body: form })
+}
+
+export async function fetchMyBookings(page = 1) {
+  const r = await apiFetch(`${API}/bookings/mine/?page=${page}`)
+  if (r.status === 401) return { login: true }
+  if (!r.ok) throw new Error(await errorText(r))
+  return r.json()
+}
+
+export async function fetchReceipts(id) {
+  const r = await apiFetch(`${API}/bookings/${id}/receipts/`)
+  return r.ok ? r.json() : []
+}
+
+export const cancelBooking = (id) => apiFetch(`${API}/bookings/${id}/cancel/`, { method: 'POST' })
+
+export const rescheduleBooking = (id, startAt) =>
+  apiFetch(`${API}/bookings/${id}/reschedule/`, { method: 'POST', body: JSON.stringify({ start_at: startAt }) })

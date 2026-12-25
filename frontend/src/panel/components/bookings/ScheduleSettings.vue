@@ -2,7 +2,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { weekDays, toMin } from '../../data/scheduleRules.js'
 import { fa } from '../../data/bookingsModel.js'
-import { BREAKS, GAPS, LENGTHS } from '../../data/schedule.js'
+import { LENGTHS } from '../../data/schedule.js'
 import { dashboardApi } from '../../api/dashboardApi.js'
 import { toast } from '../../composables/toast.js'
 
@@ -15,8 +15,8 @@ const items = computed(() => props.draft.items)
 const mins = (v) => (v ? `${fa(v)} دقیقه` : 'ندارد')
 
 function pick(d) {
-  const o = clone({ timed: d.timed, capacity: d.capacity, rules: d.rules })
-  if (o.timed) { o.timed.off ??= []; o.timed.dur ??= {}; o.timed.gap ??= 0; o.timed.slotDur ||= 30; d.items.forEach((n) => { o.timed.dur[n] ??= 30 }) }
+  const o = clone({ timed: d.timed, capacity: d.capacity })
+  if (o.timed) { o.timed.off ??= []; o.timed.dur ??= {}; o.timed.gap = 0; o.timed.slotDur ||= 30; d.items.forEach((n) => { o.timed.dur[n] ??= 30 }) }
   if (d.bookingModel === 'capacity') { o.capacity.caps ??= {}; d.items.forEach((n) => { o.capacity.caps[n] ??= 10 }) }
   return o
 }
@@ -64,18 +64,11 @@ async function save() {
   } catch (e) { toast(e.message, 'err') } finally { busy.value = false }
 }
 const reset = () => { Object.assign(form, pick(props.draft)) }
-
-const RULE_OPTS = {
-  minNoticeH: [[0, 'بدون محدودیت'], [1, '۱ ساعت'], [2, '۲ ساعت'], [6, '۶ ساعت'], [12, '۱۲ ساعت'], [24, '۱ روز']],
-  windowDays: [[7, '۷ روز'], [14, '۱۴ روز'], [30, '۳۰ روز'], [60, '۶۰ روز'], [90, '۹۰ روز']],
-  maxPerDay: [[0, 'نامحدود'], [5, '۵'], [10, '۱۰'], [20, '۲۰'], [40, '۴۰']],
-  cancelUntilH: [[0, 'لغو ممکن نیست'], [2, '۲ ساعت'], [6, '۶ ساعت'], [12, '۱۲ ساعت'], [24, '۱ روز'], [48, '۲ روز']],
-}
 </script>
 
 <template>
   <div class="tm-ss">
-    <p v-if="model === 'range'" class="tm-note-box">رزرو بازه‌ای (روزانه، هفتگی، ماهانه) تنظیمات زمانی ندارد. قوانین عمومی رزرو را همین‌جا می‌شود تنظیم کرد.</p>
+    <p v-if="model === 'range'" class="tm-note-box">رزرو بازه‌ای (روزانه، هفتگی، ماهانه) تنظیمات زمانی ندارد.</p>
 
     <section v-if="model === 'timed'" class="tm-sec">
       <h3>ساعت کاری و نوبت‌ها</h3>
@@ -86,9 +79,7 @@ const RULE_OPTS = {
         <label class="tm-in"><span>ساعت شروع</span><input v-model="t.start" type="time" dir="ltr" /></label>
         <label class="tm-in" :class="{ bad: !validSpan }"><span>ساعت پایان</span><input v-model="t.end" type="time" dir="ltr" /></label>
       </div>
-      <div class="tm-fl"><span class="tm-fl__lab">فاصله بین نوبت‌ها</span>
-        <div class="tm-chips"><button v-for="g in GAPS" :key="g" class="tm-chip" :class="{ on: t.gap === g }" @click="t.gap = g">{{ g ? mins(g) : 'بدون فاصله' }}</button></div>
-      </div>
+      <p class="tm-note">فاصله بین نوبت‌ها: به‌زودی</p>
       <div v-if="t.mode === 'fixed'" class="tm-fl"><span class="tm-fl__lab">طول هر نوبت</span>
         <div class="tm-chips"><button v-for="v in LENGTHS" :key="v" class="tm-chip" :class="{ on: t.slotDur === v }" @click="t.slotDur = v">{{ mins(v) }}</button></div>
       </div>
@@ -111,9 +102,7 @@ const RULE_OPTS = {
 
     <section v-if="model === 'capacity'" class="tm-sec">
       <h3>برنامه‌ی کلاس‌ها</h3>
-      <div class="tm-fl"><span class="tm-fl__lab">زمان استراحت بین جلسه‌ها</span>
-        <div class="tm-chips"><button v-for="b in BREAKS" :key="b" class="tm-chip" :class="{ on: form.capacity.brk === b }" @click="form.capacity.brk = b">{{ mins(b) }}</button></div>
-      </div>
+      <p class="tm-note">زمان استراحت بین جلسه‌ها: به‌زودی</p>
       <div class="tm-svc">
         <div v-for="n in items" :key="n" class="tm-svc__it">
           <div class="tm-svc__h"><b>{{ n }}</b><em>{{ fa(form.capacity.classes[n].d.length) }} روز در هفته</em></div>
@@ -129,11 +118,8 @@ const RULE_OPTS = {
     </section>
 
     <section class="tm-sec">
-      <h3>قوانین رزرو</h3>
-      <div class="tm-fl" v-for="[k, lab] in [['minNoticeH', 'حداقل زمان قبل از رزرو'], ['windowDays', 'حداکثر چند روز آینده قابل رزرو باشد'], ['maxPerDay', 'حداکثر رزرو در هر روز'], ['cancelUntilH', 'مهلت لغو توسط مشتری (تا قبل از نوبت)']]" :key="k">
-        <span class="tm-fl__lab">{{ lab }}</span>
-        <div class="tm-chips"><button v-for="[v, l] in RULE_OPTS[k]" :key="v" class="tm-chip" :class="{ on: form.rules[k] === v }" @click="form.rules[k] = v">{{ l }}</button></div>
-      </div>
+      <h3>قوانین رزرو <small>به‌زودی</small></h3>
+      <p class="tm-note">حداقل زمان قبل از رزرو، بازه‌ی قابل رزرو، سقف روزانه و مهلت لغو هنوز قابل تنظیم نیستند.</p>
     </section>
 
     <Transition name="tm-bar">

@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'v
 import * as M from '../../data/bookingsModel.js'
 import { weekDays, toMin } from '../../data/scheduleRules.js'
 import { monthNames } from '../../data/jalali.js'
-import { GAPS, LENGTHS, REPEAT_FA, blocksOn, dayConflicts, dayOff, defaultDayOff, hitByBlock, latin, timedOn, validateDay } from '../../data/schedule.js'
+import { LENGTHS, REPEAT_FA, blocksOn, dayConflicts, dayOff, defaultDayOff, hitByBlock, latin, timedOn, validateDay } from '../../data/schedule.js'
 import { dashboardApi } from '../../api/dashboardApi.js'
 import { toast } from '../../composables/toast.js'
 import NavIcon from '../layout/NavIcon.vue'
@@ -131,7 +131,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
               <label class="tm-in" :class="{ bad: span <= 0 }"><span>ساعت پایان</span><input v-model="form.end" type="time" dir="ltr" /></label>
             </div>
             <div class="tm-fl"><span class="tm-fl__lab">فاصله بین نوبت‌ها</span>
-              <div class="tm-chips"><button v-for="g in GAPS" :key="g" class="tm-chip sm" :class="{ on: form.gap === g }" @click="form.gap = g">{{ g ? mins(g) : 'بدون فاصله' }}</button></div>
+              <p class="tm-note">به‌زودی</p>
             </div>
             <div v-if="fixed" class="tm-fl"><span class="tm-fl__lab">طول هر نوبت</span>
               <div class="tm-chips"><button v-for="v in LENGTHS" :key="v" class="tm-chip sm" :class="{ on: form.slotDur === v }" @click="form.slotDur = v">{{ mins(v) }}</button></div>

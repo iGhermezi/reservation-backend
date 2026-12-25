@@ -1,7 +1,8 @@
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { createBooking, fetchBookings, fetchFreeSlots, createRealBooking } from '../../../services/businessApi.js'
+import { createBooking, fetchBookings, fetchFreeSlots, createRealBooking, uploadReceipt } from '../../../services/businessApi.js'
+import { getAccessToken } from '../../../api/auth.js'
 import { monthNames, weekShort, monthLength, firstColumn, today, stamp, parse, pretty, toGregorian, toJalali } from '../../../data/jalali.js'
 import { UNITS, toMin, weekDays } from '../../../data/scheduleRules.js'
 
@@ -21,7 +22,6 @@ const fd = (v) => String(v).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[d])
 const money = (n) => `${fa(n)} تومان`
 const hm = (m) => fd(`${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`)
 const UL = { hour: 'ساعت', day: 'روز', night: 'شب', week: 'هفته', month: 'ماه' }
-const CANCEL = { refund: 'بیعانه در صورت لغو برگردانده می‌شود', none: 'بیعانه در صورت لغو برگردانده نمی‌شود', credit: 'در صورت لغو، بیعانه از هزینه‌ی بعدی کم می‌شود' }
 
 const T = pg.timed ?? {}
 const tMode = T.mode || 'duration'
@@ -47,10 +47,23 @@ const isoDate = () => {
 }
 const startIso = () => `${isoDate()}T${pad2(Math.floor(+s.slot / 60))}:${pad2(+s.slot % 60)}:00+03:30`
 
+const slotsLoading = ref(false), slotsError = ref(false)
+let slotsRequest = 0
 watch(() => [s.item, s.date], async () => {
+  const request = ++slotsRequest // جواب درخواست‌های قدیمی نادیده گرفته می‌شود
   remoteSlots.value = []
+  slotsError.value = false
+  slotsLoading.value = false
   if (!realMode || !s.date || !svc.value || !providerId.value) return
-  remoteSlots.value = await fetchFreeSlots({ date: isoDate(), provider: providerId.value, service: svc.value.id })
+  slotsLoading.value = true
+  try {
+    const slots = await fetchFreeSlots({ date: isoDate(), provider: providerId.value, service: svc.value.id })
+    if (request === slotsRequest) remoteSlots.value = slots
+  } catch {
+    if (request === slotsRequest) slotsError.value = true
+  } finally {
+    if (request === slotsRequest) slotsLoading.value = false
+  }
 })
 const unitsOf = (n) => (model === 'range' ? UNITS.filter((u) => (pg.range.units[n] ?? []).includes(u.id)) : [])
 const units = computed(() => unitsOf(s.item))
@@ -180,26 +193,62 @@ const phoneOk = computed(() => /^(\+98|0)?9\d{9}$/.test(digits(s.phone).replace(
 const canSend = computed(() => chosen.value && (realMode || (s.name.trim().length > 2 && phoneOk.value)))
 const modelLabel = { timed: tMode === 'fixed' ? 'نوبت‌های از پیش تعیین‌شده' : 'رزرو بر اساس مدت خدمت', range: 'رزرو بازه‌ای', capacity: 'رزرو ظرفیت‌محور' }[model]
 
+const confirming = ref(false)
+const sending = ref(false)
+const receipt = ref('')
+
+watch(() => [s.item, s.date, s.slot], () => (confirming.value = false))
+
+async function sendReceipt(e) {
+  const file = e.target.files?.[0]
+  e.target.value = ''
+  if (!file) return
+  receipt.value = 'در حال ارسال…'
+  try {
+    const r = await uploadReceipt(created.value.public_id, file)
+    receipt.value = r.ok ? 'رسید ارسال شد و در انتظار بررسی است.' : 'ارسال رسید ناموفق بود.'
+  } catch {
+    receipt.value = 'ارتباط با سرور برقرار نشد.'
+  }
+}
+
 async function send() {
   sendError.value = ''
   if (realMode) {
-    const res = await createRealBooking({
-      provider: providerId.value,
-      service: svc.value.id,
-      startAt: startIso(),
-    })
-    if (res.login) {
+    if (!getAccessToken()) {
       router.push({ name: 'login', query: { redirect: route.fullPath } })
       return
     }
-    if (!res.ok) { sendError.value = res.message; return }
-    created.value = res.booking
-    s.sent = true
+    if (!confirming.value) {
+      confirming.value = true
+      return
+    }
+    if (sending.value) return
+    sending.value = true
+    try {
+      const res = await createRealBooking({
+        provider: providerId.value,
+        service: svc.value.id,
+        startAt: startIso(),
+      })
+      if (res.login) {
+        router.push({ name: 'login', query: { redirect: route.fullPath } })
+        return
+      }
+      if (!res.ok) { sendError.value = res.message; return }
+      created.value = res.booking
+      receipt.value = ''
+      s.sent = true
+    } catch {
+      sendError.value = 'ارتباط با سرور برقرار نشد.'
+    } finally {
+      sending.value = false
+    }
     return
   }
   const d = model === 'timed' ? durOf(s.item) : 0
   const b = { item: s.item, date: s.date, s: model === 'timed' ? +s.slot : 0, e: model === 'timed' ? +s.slot + d : 0, name: s.name.trim(), phone: s.phone.trim() }
-  try { await createBooking(props.slug, b) } catch { return }
+  try { await createBooking(props.slug, b) } catch (e) { sendError.value = e.message; return }
   bookings.value.push(b)
   s.sent = true
 }
@@ -219,7 +268,13 @@ async function send() {
     <div v-if="s.sent" class="bk-done">
       <svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
       <b>درخواست رزرو {{ s.item }} ثبت شد</b>
-      <p>به‌زودی با شما تماس گرفته می‌شود.<template v-if="!pr.free"> برای قطعی شدن، بیعانه‌ی {{ money(pr.fee) }} پرداخت می‌شود.</template></p>
+      <template v-if="created && Number(created.deposit_amount) > 0">
+        <p>برای قطعی شدن، بیعانه‌ی {{ money(Number(created.deposit_amount)) }} را واریز و عکس رسید را بفرستید.</p>
+        <label class="bk-f">عکس رسید<input type="file" accept="image/*" @change="sendReceipt" /></label>
+        <p v-if="receipt">{{ receipt }}</p>
+      </template>
+      <p v-else>رزرو شما ثبت شد.</p>
+      <RouterLink v-if="created" to="/my-bookings">رزروهای من</RouterLink>
       <button type="button" class="pp-btn ghost" @click="s.sent = false; reset()">رزرو جدید</button>
     </div>
 
@@ -264,6 +319,8 @@ async function send() {
             <button v-for="x in slotList" :key="x.m" type="button" class="bk-slot" :class="{ on: s.slot === x.m, busy: x.busy }" :disabled="!s.date || x.busy || !slotOk(x.m)" :title="x.busy ? 'پر شده' : ''" @click="s.slot = x.m">{{ hm(x.m) }}</button>
           </div>
           <p v-if="!s.date" class="pp-note">اول یک روز را انتخاب کنید.</p>
+          <p v-else-if="slotsLoading" class="pp-note" role="status">در حال بارگذاری ساعت‌ها…</p>
+          <p v-else-if="slotsError" class="pp-note" role="alert">دریافت ساعت‌ها ناموفق بود؛ صفحه را تازه کنید.</p>
           <p v-else-if="model === 'timed' && !slotList.length" class="pp-note">برای این روز نوبت خالی باقی نمانده است.</p>
           <p v-else-if="model === 'timed' && tMode === 'fixed' && slotList.some((x) => x.busy)" class="pp-note">نوبت‌های خط‌خورده پر شده‌اند.</p>
         </template>
@@ -278,14 +335,15 @@ async function send() {
           <div v-for="[k, v] in summary" :key="k"><span>{{ k }}</span><b>{{ v }}</b></div>
           <div><span>هزینه</span><b>{{ unitPrice ? money(total) : '—' }}</b></div>
           <div v-if="!pr.free"><span>بیعانه</span><b>{{ money(pr.fee) }}</b></div>
-          <p v-if="!pr.free" class="pp-note">{{ CANCEL[pr.cancel] }}.</p>
+          <p v-if="!pr.free" class="pp-note">بازپرداخت بیعانه در صورت لغو: بیش از ۲۴ ساعت مانده ۸۵٪، بین ۶ تا ۲۴ ساعت ۵۰٪، کمتر از ۶ ساعت هیچ.</p>
           <p v-else class="pp-note">رزرو این مورد رایگان است.</p>
         </div>
        
         <label v-if="!realMode" class="bk-f">نام و نام‌خانوادگی<input v-model="s.name" type="text" placeholder="نام شما" autocomplete="name" /></label>
         <label v-if="!realMode" class="bk-f">شماره تماس<input v-model="s.phone" type="tel" inputmode="tel" dir="ltr" placeholder="۰۹۱۲۱۲۳۴۵۶۷" autocomplete="tel" /></label>
         <p v-if="sendError" class="pp-note">{{ sendError }}</p>
-        <button type="button" class="pp-btn" :disabled="!canSend" @click="send">ثبت درخواست رزرو</button>
+        <p v-if="confirming" class="pp-note">اطلاعات بالا را بررسی کنید و دوباره دکمه را بزنید.</p>
+        <button type="button" class="pp-btn" :disabled="!canSend || sending" @click="send">{{ confirming ? 'تأیید نهایی' : 'ثبت درخواست رزرو' }}</button>
       </div>
     </div>
   </section>

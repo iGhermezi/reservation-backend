@@ -3,6 +3,7 @@ import { computed, reactive, ref } from 'vue'
 import { addBooking, loadBookings } from '../../data/publish.js'
 import { monthNames, weekShort, monthLength, firstColumn, today, stamp, parse, pretty, toGregorian, toJalali } from '../../data/jalali.js'
 import { UNITS, toMin, weekDays } from '../../data/scheduleRules.js'
+import { getAccessToken } from '../../../api/auth.js'
 
 const props = defineProps({ page: { type: Object, required: true }, slug: { type: String, default: '' } })
 const pg = props.page
@@ -13,7 +14,6 @@ const fd = (v) => String(v).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[d])
 const money = (n) => `${fa(n)} تومان`
 const hm = (m) => fd(`${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`)
 const UL = { hour: 'ساعت', day: 'روز', night: 'شب', week: 'هفته', month: 'ماه' }
-const CANCEL = { refund: 'بیعانه در صورت لغو برگردانده می‌شود', none: 'بیعانه در صورت لغو برگردانده نمی‌شود', credit: 'در صورت لغو، بیعانه از هزینه‌ی بعدی کم می‌شود' }
 
 const T = pg.timed ?? {}
 const tMode = T.mode || 'duration'
@@ -239,7 +239,7 @@ function send() {
           <div v-for="[k, v] in summary" :key="k"><span>{{ k }}</span><b>{{ v }}</b></div>
           <div v-if="showPrice"><span>هزینه</span><b>{{ unitPrice ? money(total) : '—' }}</b></div>
           <div v-if="!pr.free"><span>بیعانه</span><b>{{ money(pr.fee) }}</b></div>
-          <p v-if="!pr.free" class="pp-note">{{ CANCEL[pr.cancel] }}.</p>
+          <p v-if="!pr.free" class="pp-note">بازپرداخت بیعانه در صورت لغو: بیش از ۲۴ ساعت مانده ۸۵٪، بین ۶ تا ۲۴ ساعت ۵۰٪، کمتر از ۶ ساعت هیچ.</p>
           <p v-else class="pp-note">رزرو این مورد رایگان است.</p>
         </div>
 

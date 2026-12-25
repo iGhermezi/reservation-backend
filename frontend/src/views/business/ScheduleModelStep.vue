@@ -13,7 +13,7 @@ const models = [
 ]
 
 const ready = computed(() => !!draft.bookingModel)
-
+if (draft.bookingModel === 'range') draft.bookingModel = ''
 function pick(m) {
   if (m.soon) return
   draft.bookingModel = m.id
