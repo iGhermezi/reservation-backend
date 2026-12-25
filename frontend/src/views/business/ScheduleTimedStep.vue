@@ -1,5 +1,5 @@
 <script setup>
-import { computed, watchEffect } from 'vue'
+import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import SetupFrame from '../../components/business/setup/SetupFrame.vue'
 import ScheduleEmpty from '../../components/business/schedule/ScheduleEmpty.vue'
@@ -24,8 +24,7 @@ const validSpan = computed(() => span.value > 0)
 const perDay = (n) => (validSpan.value ? Math.floor((span.value + t.gap) / (t.dur[n] + t.gap)) : 0)
 t.off ??= [6]
 t.mode ??= ''
-const durSet = computed(() => [...new Set(draft.items.map((n) => t.dur[n]))].sort((a, b) => a - b))
-watchEffect(() => { if (!durSet.value.includes(t.slotDur)) t.slotDur = t.dur[draft.items[0]] ?? 30 })
+t.slotDur ??= 30
 const slotsPerDay = computed(() => (validSpan.value ? Math.floor((span.value + t.gap) / (t.slotDur + t.gap)) : 0))
 const toggleOff = (j) => { const at = t.off.indexOf(j); if (at >= 0) t.off.splice(at, 1); else t.off.push(j) }
 const MODES = [
@@ -99,14 +98,14 @@ const issue = computed(() => {
         <p class="pr-note">روزهای انتخاب‌شده برای مشتری بسته نمایش داده می‌شود.</p>
       </div>
 
-      <div class="sc-field">
-        <span class="sc-lab">{{ t.mode === 'fixed' ? 'مدت زمان هر خدمت' : 'مدت زمان هر نوبت، به تفکیک خدمت' }}</span>
+      <div v-if="t.mode === 'duration'" class="sc-field">
+        <span class="sc-lab">مدت زمان هر نوبت، به تفکیک خدمت</span>
         <div class="sc-items">
           <div v-for="(n, i) in draft.items" :key="n" class="sc-item">
             <div class="sc-ih">
               <span class="sc-num">{{ fa(i + 1) }}</span>
               <b>{{ n }}</b>
-              <em v-if="validSpan && t.mode !== 'fixed'" :class="{ warn: perDay(n) < 1 }">
+              <em v-if="validSpan" :class="{ warn: perDay(n) < 1 }">
                 {{ perDay(n) > 0 ? `حدود ${fa(perDay(n))} نوبت در روز` : 'در ساعت کاری جا نمی‌شود' }}
               </em>
             </div>
@@ -122,11 +121,11 @@ const issue = computed(() => {
       </div>
 
       <div v-if="t.mode === 'fixed'" class="sc-field">
-        <span class="sc-lab">طول هر نوبت (پیش‌فرض)</span>
+        <span class="sc-lab">طول هر نوبت</span>
         <div class="sc-chips" role="radiogroup" aria-label="طول هر نوبت">
-          <button v-for="v in durSet" :key="v" type="button" role="radio" class="sc-chip" :class="{ on: t.slotDur === v }" :aria-checked="t.slotDur === v" @click="t.slotDur = v">{{ mins(v) }}</button>
+          <button v-for="v in lengths" :key="v" type="button" role="radio" class="sc-chip" :class="{ on: t.slotDur === v }" :aria-checked="t.slotDur === v" @click="t.slotDur = v">{{ mins(v) }}</button>
         </div>
-        <p class="pr-note">ساعت کاری با همین طول به نوبت تقسیم می‌شود. اگر خدمتی نوبت متفاوتی داشت، بعداً از پنل تنظیمش می‌کنید.</p>
+        <p class="pr-note">ساعت کاری با همین طول به نوبت تقسیم می‌شود و برای همه‌ی خدمت‌ها یکسان است.</p>
       </div>
 
       <p class="sc-hint" :class="{ err: issue }">
