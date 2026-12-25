@@ -81,10 +81,10 @@ const deposit = (n) => {
   return !p || p.free ? 'رزرو رایگان' : `بیعانه ${money(p.fee)}`
 }
 
-const link = pf ? `taima.ir/b/${pf.slug}` : ''
+const link = pf ? `${window.location.host}/b/${pf.slug}` : ''
 const copied = ref(false)
 async function copy() {
-  const full = `https://${link}`
+  const full = `${window.location.origin}/b/${pf.slug}`
   try { await navigator.clipboard.writeText(full) } catch {
     const t = document.createElement('textarea'); t.value = full; document.body.append(t); t.select(); document.execCommand('copy'); t.remove()
   }

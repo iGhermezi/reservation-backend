@@ -7,6 +7,7 @@ import { publishPage } from '../../services/businessApi.js'
 import '../../components/business/schedule/schedule.css'
 import { getPendingBusiness } from '../../api/auth.js'
 
+const host = window.location.host
 const router = useRouter()
 const p = draft.profile
 const err = ref('')
@@ -156,7 +157,7 @@ const ready = computed(() => !issue.value)
         </label>
         <label class="sc-fld">
           <span class="sc-fl">لینک اختصاصی صفحه</span>
-          <span class="pr-money" dir="ltr"><small>taima.ir/b/</small><input v-model="p.slug" type="text" maxlength="30" dir="ltr" style="text-align:left" aria-label="آدرس صفحه" /></span>
+          <span class="pr-money" dir="ltr"><small>{{ host }}/b/</small><input v-model="p.slug" type="text" maxlength="30" dir="ltr" style="text-align:left" aria-label="آدرس صفحه" /></span>
         </label>
         <div class="sc-fld">
           <span class="sc-fl">توضیح کوتاه</span>

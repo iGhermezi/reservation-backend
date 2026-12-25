@@ -6,6 +6,7 @@ import { readImage } from '../../composables/images.js'
 import { toast } from '../../composables/toast.js'
 import NavIcon from '../layout/NavIcon.vue'
 
+const host = window.location.host
 const p = computed(() => pageStore.work.profile)
 const fa = (n) => Number(n).toLocaleString('fa-IR')
 const COLORS = ['#e8b04b', '#ff7a59', '#ef476f', '#c77dff', '#6c8cff', '#3ac2d6', '#2ec4a0', '#8ac926', '#f2f4ff', '#ff9ec7']
@@ -35,7 +36,7 @@ const hasContact = computed(() => Object.values(p.value.contacts).some((v) => v.
     <div class="tm-in tm-linkbox">
       <span>لینک اختصاصی صفحه</span>
       <div class="tm-linkcard">
-        <div class="tm-linkurl" dir="ltr"><em>taima.ir/b/</em><input v-model="p.slug" type="text" maxlength="30" spellcheck="false" aria-label="شناسه لینک صفحه" /></div>
+        <div class="tm-linkurl" dir="ltr"><em>{{ host }}/b/</em><input v-model="p.slug" type="text" maxlength="30" spellcheck="false" aria-label="شناسه لینک صفحه" /></div>
       </div>
       <small class="tm-linkhint">فقط حروف انگلیسی کوچک، عدد و خط تیره (۳ تا ۳۰ نویسه).</small>
     </div>
