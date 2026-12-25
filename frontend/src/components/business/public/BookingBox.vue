@@ -1,7 +1,8 @@
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { createBooking, fetchBookings, fetchFreeSlots, createRealBooking } from '../../../services/businessApi.js'
+import { createBooking, fetchBookings, fetchFreeSlots, createRealBooking, uploadReceipt } from '../../../services/businessApi.js'
+import { getAccessToken } from '../../../api/auth.js'
 import { monthNames, weekShort, monthLength, firstColumn, today, stamp, parse, pretty, toGregorian, toJalali } from '../../../data/jalali.js'
 import { UNITS, toMin, weekDays } from '../../../data/scheduleRules.js'
 
@@ -180,26 +181,62 @@ const phoneOk = computed(() => /^(\+98|0)?9\d{9}$/.test(digits(s.phone).replace(
 const canSend = computed(() => chosen.value && (realMode || (s.name.trim().length > 2 && phoneOk.value)))
 const modelLabel = { timed: tMode === 'fixed' ? 'نوبت‌های از پیش تعیین‌شده' : 'رزرو بر اساس مدت خدمت', range: 'رزرو بازه‌ای', capacity: 'رزرو ظرفیت‌محور' }[model]
 
+const confirming = ref(false)
+const sending = ref(false)
+const receipt = ref('')
+
+watch(() => [s.item, s.date, s.slot], () => (confirming.value = false))
+
+async function sendReceipt(e) {
+  const file = e.target.files?.[0]
+  e.target.value = ''
+  if (!file) return
+  receipt.value = 'در حال ارسال…'
+  try {
+    const r = await uploadReceipt(created.value.public_id, file)
+    receipt.value = r.ok ? 'رسید ارسال شد و در انتظار بررسی است.' : 'ارسال رسید ناموفق بود.'
+  } catch {
+    receipt.value = 'ارتباط با سرور برقرار نشد.'
+  }
+}
+
 async function send() {
   sendError.value = ''
   if (realMode) {
-    const res = await createRealBooking({
-      provider: providerId.value,
-      service: svc.value.id,
-      startAt: startIso(),
-    })
-    if (res.login) {
+    if (!getAccessToken()) {
       router.push({ name: 'login', query: { redirect: route.fullPath } })
       return
     }
-    if (!res.ok) { sendError.value = res.message; return }
-    created.value = res.booking
-    s.sent = true
+    if (!confirming.value) {
+      confirming.value = true
+      return
+    }
+    if (sending.value) return
+    sending.value = true
+    try {
+      const res = await createRealBooking({
+        provider: providerId.value,
+        service: svc.value.id,
+        startAt: startIso(),
+      })
+      if (res.login) {
+        router.push({ name: 'login', query: { redirect: route.fullPath } })
+        return
+      }
+      if (!res.ok) { sendError.value = res.message; return }
+      created.value = res.booking
+      receipt.value = ''
+      s.sent = true
+    } catch {
+      sendError.value = 'ارتباط با سرور برقرار نشد.'
+    } finally {
+      sending.value = false
+    }
     return
   }
   const d = model === 'timed' ? durOf(s.item) : 0
   const b = { item: s.item, date: s.date, s: model === 'timed' ? +s.slot : 0, e: model === 'timed' ? +s.slot + d : 0, name: s.name.trim(), phone: s.phone.trim() }
-  try { await createBooking(props.slug, b) } catch { return }
+  try { await createBooking(props.slug, b) } catch (e) { sendError.value = e.message; return }
   bookings.value.push(b)
   s.sent = true
 }
@@ -219,7 +256,12 @@ async function send() {
     <div v-if="s.sent" class="bk-done">
       <svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
       <b>درخواست رزرو {{ s.item }} ثبت شد</b>
-      <p>به‌زودی با شما تماس گرفته می‌شود.<template v-if="!pr.free"> برای قطعی شدن، بیعانه‌ی {{ money(pr.fee) }} پرداخت می‌شود.</template></p>
+      <template v-if="created && Number(created.deposit_amount) > 0">
+        <p>برای قطعی شدن، بیعانه‌ی {{ money(Number(created.deposit_amount)) }} را واریز و عکس رسید را بفرستید.</p>
+        <label class="bk-f">عکس رسید<input type="file" accept="image/*" @change="sendReceipt" /></label>
+        <p v-if="receipt">{{ receipt }}</p>
+      </template>
+      <p v-else>رزرو شما ثبت شد.</p>
       <button type="button" class="pp-btn ghost" @click="s.sent = false; reset()">رزرو جدید</button>
     </div>
 
@@ -285,7 +327,8 @@ async function send() {
         <label v-if="!realMode" class="bk-f">نام و نام‌خانوادگی<input v-model="s.name" type="text" placeholder="نام شما" autocomplete="name" /></label>
         <label v-if="!realMode" class="bk-f">شماره تماس<input v-model="s.phone" type="tel" inputmode="tel" dir="ltr" placeholder="۰۹۱۲۱۲۳۴۵۶۷" autocomplete="tel" /></label>
         <p v-if="sendError" class="pp-note">{{ sendError }}</p>
-        <button type="button" class="pp-btn" :disabled="!canSend" @click="send">ثبت درخواست رزرو</button>
+        <p v-if="confirming" class="pp-note">اطلاعات بالا را بررسی کنید و دوباره دکمه را بزنید.</p>
+        <button type="button" class="pp-btn" :disabled="!canSend || sending" @click="send">{{ confirming ? 'تأیید نهایی' : 'ثبت درخواست رزرو' }}</button>
       </div>
     </div>
   </section>

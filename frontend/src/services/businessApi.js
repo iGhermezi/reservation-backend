@@ -389,3 +389,8 @@ export async function createRealBooking({ provider, service, startAt }) {
   if (r.status === 409) return { ok: false, message: 'این نوبت دیگر خالی نیست؛ زمان دیگری انتخاب کنید.' }
   return { ok: false, message: await errorText(r) }
 }
+export const uploadReceipt = (id, file) => {
+  const form = new FormData()
+  form.append('file', file)
+  return apiFetch(`/v1/bookings/${id}/receipt/`, { method: 'POST', body: form })
+}
