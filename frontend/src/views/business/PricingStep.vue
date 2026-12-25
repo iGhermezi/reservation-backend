@@ -1,5 +1,5 @@
 <script setup>
-import { computed } from 'vue'
+import { computed , ref } from 'vue'
 import { useRouter } from 'vue-router'
 import SetupFrame from '../../components/business/setup/SetupFrame.vue'
 import ScheduleEmpty from '../../components/business/schedule/ScheduleEmpty.vue'
@@ -30,7 +30,14 @@ const parse = (raw) => {
   const d = String(raw).replace(/[۰-۹]/g, (c) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/[٠-٩]/g, (c) => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/\D/g, '')
   return d ? Number(d) : null
 }
+const warn = ref('')
 function money(obj, k, e) {
+  if (/[-−]/.test(e.target.value)) {
+    warn.value = 'قیمت نمی‌تواند منفی باشد.'
+    e.target.value = show(obj[k])
+    return
+  }
+  warn.value = ''
   obj[k] = parse(e.target.value)
   e.target.value = show(obj[k])
 }
@@ -116,7 +123,7 @@ const back = () => router.push({ name: model === 'timed' ? 'business-schedule-ti
         </div>
       </div>
 
-      <p class="sc-hint" :class="{ err: firstIssue }">{{ firstIssue || 'قیمت و ظرفیت همه‌ی موردها کامل است.' }}</p>
+      <p class="sc-hint" :class="{ err: warn || firstIssue }">{{ warn || firstIssue || 'قیمت و ظرفیت همه‌ی موردها کامل است.' }}</p>
     </template>
 
     <div class="sc-foot">

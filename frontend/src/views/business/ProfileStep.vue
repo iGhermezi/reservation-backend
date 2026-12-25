@@ -18,7 +18,10 @@ if (!p.name) p.name = getPendingBusiness()?.name ?? ''
 const slugOk = computed(() => /^[a-z0-9]+(-[a-z0-9]+)*$/.test(p.slug) && p.slug.length >= 3 && p.slug.length <= 30)
 async function finish() {
   if (busy.value || done.value) return // جلوگیری از دوبار ساخته شدن
-  if (!slugOk.value) p.slug = 'b-' + Math.random().toString(36).slice(2, 8)
+  if (!slugOk.value) {
+  err.value = 'لینک فقط حروف کوچک انگلیسی، عدد و خط تیره، بین ۳ تا ۳۰ کاراکتر.'
+  return
+ }
   busy.value = true
   err.value = ''
   let saved = false

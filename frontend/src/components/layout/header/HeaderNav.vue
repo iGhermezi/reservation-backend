@@ -28,8 +28,6 @@ useClickOutside(dropdownRoot, () => {
       v-if="!['about', 'legal', 'public-page'].includes(route.name)"
       ref="dropdownRoot"
       class="nav__dropdown"
-      @mouseenter="menuOpen = true"
-      @mouseleave="menuOpen = false"
     >
       <button
         class="nav__link nav__trigger"
