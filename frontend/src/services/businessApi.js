@@ -198,11 +198,10 @@ async function createRemoteBusiness(copy) {
   )
   // فقط مواردی که صاحب کسب‌وکار «نمایش» را برایشان روشن کرده
   const owner = Object.fromEntries(
-    Object.entries(p.owner)
-      .filter(([k, f]) => k !== 'photo' && f.on && f.v?.trim())
-      .map(([k, f]) => [k, f.v.trim()]),
-  )
-
+  Object.entries(p.owner)
+    .filter(([k]) => k !== 'photo')
+    .map(([k, f]) => [k, { on: !!f.on, v: (f.v ?? '').trim() }]),
+)
   const body = {
     name: p.name,
     slug: p.slug,

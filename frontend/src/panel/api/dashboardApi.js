@@ -139,7 +139,7 @@ function buildDraft({ biz, services, providers, gallery, hours }, local) {
 
   const op = biz.owner_profile ?? {}
   const owner = { photo: { on: !!biz.owner_photo_visible, v: biz.owner_photo ?? null } }
-  for (const k of OWNER_KEYS) owner[k] = { on: !!op[k], v: op[k] ?? '' }
+  for (const k of OWNER_KEYS) owner[k] = { on: !!op[k]?.on, v: op[k]?.v ?? '' }
 
   return {
     category: biz.category ?? '', categoryOther: biz.category_other ?? '',
@@ -205,7 +205,9 @@ async function syncHours(bid, pid, existing, desired) {
 const businessBody = (e) => {
   const p = e.profile
   const contacts = Object.fromEntries(Object.entries(p.contacts ?? {}).map(([k, v]) => [k, String(v ?? '').trim()]).filter(([, v]) => v))
-  const owner = Object.fromEntries(OWNER_KEYS.filter((k) => p.owner?.[k]?.on && String(p.owner[k].v ?? '').trim()).map((k) => [k, String(p.owner[k].v).trim()]))
+  const owner = Object.fromEntries(
+  OWNER_KEYS.map((k) => [k, { on: !!p.owner?.[k]?.on, v: String(p.owner?.[k]?.v ?? '').trim() }]),
+)
   const body = {
     name: p.name, slug: p.slug, city: e.location.city ?? '',
     description: (p.long || p.short || '').slice(0, 1500), short_description: (p.short ?? '').slice(0, 120),
@@ -443,4 +445,4 @@ const real = {
   async markNotificationsRead() { return { ok: true } },
 }
 
-export const dashboardApi = real
+export const dashboardApi = real
