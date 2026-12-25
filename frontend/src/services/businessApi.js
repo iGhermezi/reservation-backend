@@ -337,7 +337,6 @@ function fromPublicApi(data) {
 
 /** گرفتن صفحه‌ی عمومی با slug — اول از بک‌اند، اگر نبود از نسخهٔ آزمایشی؛ اگر هیچ‌کدام null */
 export async function fetchPage(slug) {
-    if (slug.startsWith('demo-')) return fakePage(slug)
   try {
     const response = await fetch(`/api/v1/public/businesses/${encodeURIComponent(slug)}/`)
     if (response.ok) return fromPublicApi(await response.json())
