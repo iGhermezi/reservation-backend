@@ -31,7 +31,7 @@ onMounted(async () => {
     if (!mapEl.value) return
     const p = loc.value.pin
     map = L.map(mapEl.value, { zoomControl: true, attributionControl: true }).setView(p ? [p.lat, p.lng] : [35.7, 51.4], p ? 15 : 10)
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap &copy; CARTO' }).addTo(map)
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap &copy; CARTO' }).addTo(map)
     map.on('click', (e) => place(e.latlng))
     sync()
   } catch { map = null }

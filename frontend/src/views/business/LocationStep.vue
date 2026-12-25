@@ -60,7 +60,7 @@ watch(province, (name) => {
 
 onMounted(() => {
   map = L.map(mapEl.value, { zoomControl: false, attributionControl: true }).setView([32.4, 53.7], 5)
-  const dark = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+  const dark = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19,
     attribution: '&copy; OpenStreetMap &copy; CARTO',
   }).addTo(map)

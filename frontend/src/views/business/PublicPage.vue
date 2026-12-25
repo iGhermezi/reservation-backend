@@ -110,7 +110,7 @@ onMounted(async () => {
   if (!mapEl.value || !loc?.pin) return
   const at = [loc.pin.lat, loc.pin.lng]
   map = L.map(mapEl.value, { zoomControl: false, attributionControl: false, dragging: false, scrollWheelZoom: false, doubleClickZoom: false, touchZoom: false, keyboard: false }).setView(at, 15)
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', { maxZoom: 19 }).addTo(map)
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map)
   L.marker(at, { icon: L.divIcon({ className: 'pp-pin', html: '<i></i>', iconSize: [30, 40], iconAnchor: [15, 38] }) }).addTo(map)
 })
 onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); map?.remove() })
