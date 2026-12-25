@@ -31,7 +31,8 @@ const when = (w) => `${M.dateFa(w.dn)}${w.start != null ? ` · ${fa(String(Math.
           <i class="tm-md__pill" :class="M.PAY_PILL[p.status]">{{ M.PAY_STATUS[p.status] }}</i>
         </div>
         <div class="tm-md__grid">
-          <div><span>مبلغ بیعانه (باید با رسید برابر باشد)</span><b class="tm-fn__amt">{{ M.toman(p.amount) }} تومان</b></div>
+          <div v-if="p.amount"><span>مبلغ تأییدشده</span><b class="tm-fn__amt">{{ M.toman(p.amount) }} تومان</b></div>
+          <div v-if="p.status === 'pending'"><span>مبلغ رسید</span><b>باید حداقل به اندازه‌ی بیعانه باشد</b></div>
           <div><span>فعالیت</span><b>{{ p.item }}</b></div>
           <div><span>زمان رزرو</span><b>{{ when(p.when) }}</b></div>
           <div><span>ارسال رسید</span><b>{{ M.dateTimeFa(p.at) }}</b></div>

@@ -168,7 +168,6 @@ function rememberLocal(id, copy) {
   all[id] = {
     ...all[id],
     bookingModel: copy.bookingModel || 'timed',
-    gap: copy.timed?.gap || 0,
     cancel: Object.fromEntries(copy.items.map((n) => [n, copy.pricing[n]?.cancel ?? null])),
   }
   localStorage.setItem('taima_panel_local', JSON.stringify(all))

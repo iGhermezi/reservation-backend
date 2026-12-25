@@ -15,7 +15,6 @@ import { apiFetch } from '../../api/http.js'
 const API = '/v1'
 const ID_KEY = 'taima_business_id'
 const LOCAL_KEY = 'taima_panel_local'
-const ACCOUNT_KEY = 'taima_panel_account'
 const ALL = [0, 1, 2, 3, 4, 5, 6]
 const OWNER_KEYS = ['name', 'bio', 'edu', 'exp', 'license', 'phone', 'email']
 
@@ -107,7 +106,7 @@ function buildDraft({ biz, services, providers, gallery, hours }, local) {
   const timed = {
     start: prim.length ? minToStr(Math.min(...prim.map((r) => toMin(r.start_time)))) : '09:00',
     end: prim.length ? minToStr(Math.max(...prim.map((r) => toMin(r.end_time)))) : '17:00',
-    gap: local.gap ?? 0,
+    gap: 0,
     mode: same ? 'fixed' : 'duration',
     slotDur: same ? durOf(services[0]) : null,
     off: prim.length ? ALL.filter((d) => !workDays.has(d)) : [6],
@@ -149,7 +148,7 @@ function buildDraft({ biz, services, providers, gallery, hours }, local) {
     capacity: model === 'capacity' ? { brk: 10, caps, classes } : { brk: 10, classes: {} },
     range: { units: {}, rules: {} },
     pricing, meta,
-    rules: { ...DEFAULT_RULES, ...(local.rules ?? {}) }, approval: local.approval ?? {},
+    rules: { ...DEFAULT_RULES }, approval: {},
     location: {
       mode: biz.service_mode || 'onsite', province: biz.province ?? '', city: biz.city ?? '', address: biz.address ?? '',
       pin: biz.latitude && biz.longitude ? { lat: Number(biz.latitude), lng: Number(biz.longitude) } : null,
@@ -282,11 +281,9 @@ async function addOff({ dn, from, to, reason }) {
 
 const real = {
   // ───── حساب ─────
-  async getAccount() { try { return { first: '', last: '', mobile: '', email: '', twoStep: false, ...JSON.parse(localStorage.getItem(ACCOUNT_KEY)) } } catch { return { first: '', last: '', mobile: '', email: '', twoStep: false } } },
-  async saveAccount(inp) {
-    const acc = { ...(await this.getAccount()), first: inp.first.trim(), last: inp.last.trim(), mobile: String(inp.mobile).replace(/\s/g, ''), email: inp.email.trim() }
-    localStorage.setItem(ACCOUNT_KEY, JSON.stringify(acc)); return acc
-  },
+  // اطلاعات حساب هنوز در بک‌اند ذخیره نمی‌شود
+  async getAccount() { return { first: '', last: '', mobile: '', email: '' } },
+  saveAccount: unsupported('ویرایش اطلاعات شخصی'),
   changePassword: unsupported('تغییر رمز با رمز فعلی'),
   setTwoStep: unsupported('ورود دو مرحله‌ای'),
   async logout() {
@@ -300,7 +297,7 @@ const real = {
 
   setBookingModel: unsupported('تغییر نوع رزرو'),
 
-  async saveSettings({ timed, capacity, rules, approval }) {
+  async saveSettings({ timed, capacity }) {
     const raw = await loadAll(), local = localOf(raw.id), model = buildDraft(raw, local).bookingModel
     if (model === 'timed' && timed && raw.providers.length) {
       for (const s of raw.services) {
@@ -312,7 +309,6 @@ const real = {
       }
       const desired = ALL.filter((d) => !(timed.off ?? []).includes(d)).map((weekday) => ({ weekday, start: timed.start, end: timed.end }))
       for (const pr of raw.providers) await syncHours(raw.id, pr.id, raw.hours[pr.id] ?? [], desired)
-      patchLocal(raw.id, { gap: timed.gap || 0 })
     }
     if (model === 'capacity' && capacity) {
       for (const s of raw.services) {
@@ -322,8 +318,6 @@ const real = {
         if (c && pid) await syncHours(raw.id, pid, raw.hours[pid] ?? [], c.d.map((weekday) => ({ weekday, start: c.s, end: c.e })))
       }
     }
-    if (rules) patchLocal(raw.id, { rules: clone(rules) })
-    if (approval) patchLocal(raw.id, { approval: clone(approval) })
     return { ...(await snapshot()), outside: 0 }
   },
 
@@ -430,7 +424,6 @@ const real = {
     // ۵) چیزهایی که بک‌اند ندارد
     patchLocal(bid, {
       cancel: Object.fromEntries(edit.items.map((n) => [n, edit.pricing[n].cancel])),
-      needsApproval: Object.fromEntries(edit.items.map((n) => [n, !!edit.meta[n].needsApproval])),
     })
     return { removed: 0 }
   },

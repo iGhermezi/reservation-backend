@@ -22,7 +22,7 @@ const value = () => Number(latin(amount.value).replace(/\D/g, ''))
       <button class="tm-md__no" :disabled="busy" @click="asking = true">رد رسید</button>
     </div>
     <div v-else class="tm-fn__rej">
-      <span class="tm-fl__lab">دلیل رد رسید (برای مشتری ارسال می‌شود)</span>
+      <span class="tm-fl__lab">دلیل رد رسید</span>
       <div class="tm-chips" role="group" aria-label="دلیل رد">
         <button v-for="r in REJECT_REASONS" :key="r" class="tm-chip sm" :class="{ on: reason === r }" @click="reason = r">{{ r }}</button>
       </div>

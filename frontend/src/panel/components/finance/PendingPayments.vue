@@ -25,7 +25,7 @@ const when = (w) => `${F.dateFa(w.dn)}${w.start != null ? ` · ${hhmm(w.start)}`
           <i class="tm-md__av sm">{{ p.client[0] }}</i>
           <span><b>{{ p.client }}</b><small dir="ltr">{{ p.phone }}</small></span>
         </div>
-        <div class="tm-fn__amount"><span>مبلغ بیعانه</span><b>{{ F.toman(p.amount) }}<small>تومان</small></b></div>
+        <div v-if="p.amount" class="tm-fn__amount"><span>مبلغ بیعانه</span><b>{{ F.toman(p.amount) }}<small>تومان</small></b></div>
         <dl class="tm-fn__kv">
           <div><dt>فعالیت</dt><dd>{{ p.item }}</dd></div>
           <div><dt>زمان رزرو</dt><dd>{{ when(p.when) }}</dd></div>

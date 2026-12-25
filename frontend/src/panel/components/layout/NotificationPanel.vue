@@ -79,7 +79,8 @@ onMounted(refresh)
           </template>
         </button>
         <div v-if="n.type === 'change' || n.type === 'payment'" class="tm-notif-actions">
-          <button class="ok" @click="decide(n, 'approve')">تأیید</button>
+          <button v-if="n.type === 'change'" class="ok" @click="decide(n, 'approve')">تأیید</button>
+          <button v-else class="ok" @click="openItem(n)">بررسی</button>
           <button class="no" @click="decide(n, 'reject')">رد</button>
         </div>
       </div>

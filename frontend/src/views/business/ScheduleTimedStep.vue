@@ -11,7 +11,7 @@ const router = useRouter()
 
 pruneSchedule()
 const t = draft.timed
-const gaps = [0, 5, 10, 15]
+t.gap = 0 // فاصله‌ی نوبت‌ها هنوز در بک‌اند نیست
 const lengths = [15, 20, 30, 45, 60, 90]
 
 draft.items.forEach((n) => { t.dur[n] ??= 30 })
@@ -49,7 +49,7 @@ const issue = computed(() => {
   <SetupFrame
     :current="3"
     title="نوبت‌هایتان را بچینید"
-    sub="ساعت کاری و فاصله‌ی نوبت‌ها را بگویید، بعد برای هر خدمت جدا مدتش را مشخص کنید."
+    sub="ساعت کاری را بگویید، بعد برای هر خدمت جدا مدتش را مشخص کنید."
   >
     <div class="sc-head">
       <h2>نوبت‌دهی زمانی</h2>
@@ -80,14 +80,7 @@ const issue = computed(() => {
       </div>
 
       <div class="sc-field">
-        <span class="sc-lab">فاصله بین نوبت‌ها</span>
-        <div class="sc-chips" role="radiogroup" aria-label="فاصله بین نوبت‌ها">
-          <button
-            v-for="g in gaps" :key="g" type="button" role="radio"
-            class="sc-chip" :class="{ on: t.gap === g }" :aria-checked="t.gap === g"
-            @click="t.gap = g"
-          >{{ g ? mins(g) : 'بدون فاصله' }}</button>
-        </div>
+        <span class="sc-lab">فاصله بین نوبت‌ها: به‌زودی</span>
       </div>
 
       <div class="sc-field">

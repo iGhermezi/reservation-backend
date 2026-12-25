@@ -6,7 +6,7 @@ export const draft = reactive({
   items: [],
   bookingModel: '',
   timed: { start: '09:00', end: '17:00', gap: 0, dur: {}, mode: '', slotDur: null, off: [6] },
-  capacity: { brk: 10, classes: {} },
+  capacity: { brk: 0, classes: {} },
   range: { units: {}, rules: {} },
   pricing: {},
   location: null,
@@ -65,4 +65,4 @@ watch(draft, () => {
     typeof v === 'string' && v.startsWith('blob:') ? null : v,
   )
   sessionStorage.setItem(DRAFT_KEY, json)
-})
+})
