@@ -32,14 +32,13 @@ const imageFailed = ref(false)
       </p>
 
       <p class="card__rating">
-        <IconStar class="card__star" />
+        <IconStar class="card__star" v-if="listing.rating"/>
         <strong>{{ formatNumber(listing.rating) }}</strong>
         <span>({{ formatNumber(listing.reviewsCount) }} نظر)</span>
       </p>
 
       <div class="card__footer">
         <p class="card__price">
-          <span v-if="!listing.price">قیمت توافقی</span>
           <strong v-if="listing.price">{{ formatPrice(listing.price) }}</strong>
           <span>{{ listing.priceUnit }}</span>
         </p>
