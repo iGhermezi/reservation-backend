@@ -2064,6 +2064,28 @@ paths:
           description: ''
         '400':
           description: Invalid provider, service, date, or duration.
+  /api/v1/public/businesses/:
+    get:
+      operationId: v1_public_businesses_list
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      tags:
+      - v1
+      security:
+      - bearerAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedPublicBusinessCardList'
+          description: ''
   /api/v1/public/businesses/{slug}/:
     get:
       operationId: v1_public_businesses_retrieve
@@ -2266,7 +2288,6 @@ components:
           maxLength: 100
         theme_color:
           type: string
-          maxLength: 7
         short_description:
           type: string
           maxLength: 120
@@ -2605,6 +2626,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Provider'
+    PaginatedPublicBusinessCardList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/PublicBusinessCard'
     PaginatedServiceAddonList:
       type: object
       required:
@@ -2728,7 +2772,6 @@ components:
           maxLength: 100
         theme_color:
           type: string
-          maxLength: 7
         short_description:
           type: string
           maxLength: 120
@@ -3010,6 +3053,54 @@ components:
       - name
       - owner_photo
       - owner_profile
+      - slug
+    PublicBusinessCard:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          maxLength: 100
+        slug:
+          type: string
+          maxLength: 100
+          pattern: ^[-a-zA-Z0-9_]+$
+        category:
+          oneOf:
+          - $ref: '#/components/schemas/CategoryEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        category_other:
+          type: string
+          maxLength: 100
+        theme_color:
+          type: string
+          maxLength: 7
+        short_description:
+          type: string
+          maxLength: 120
+        city:
+          type: string
+          maxLength: 100
+        province:
+          type: string
+          maxLength: 100
+        service_mode:
+          $ref: '#/components/schemas/ServiceModeEnum'
+        avatar:
+          type: string
+          nullable: true
+          readOnly: true
+        banner:
+          type: string
+          nullable: true
+          readOnly: true
+      required:
+      - avatar
+      - banner
+      - id
+      - name
       - slug
     PublicBusinessPage:
       type: object
