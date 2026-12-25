@@ -227,12 +227,17 @@ async function createRemoteBusiness(copy) {
 
   const created = await response.json()
   localStorage.setItem('taima_business_id', String(created.id))
-  rememberLocal(created.id, copy)
-
-  const imageError = await uploadImages(created.id, copy)
-  const catalogError = await sendCatalog(created.id, copy)
-  // کسب‌وکار ساخته شده؛ تلاش دوباره «آدرس تکراری» می‌دهد، پس وارد پنل می‌شویم و آنجا هشدار می‌دهیم
-  const problems = [imageError, catalogError].filter(Boolean).join(' | ')
+  // از اینجا به بعد کسب‌وکار ساخته شده؛ هیچ خطایی نباید «انتشار ناموفق» نشان دهد
+  let problems
+  try {
+    rememberLocal(created.id, copy)
+    const imageError = await uploadImages(created.id, copy)
+    const catalogError = await sendCatalog(created.id, copy)
+    problems = [imageError, catalogError].filter(Boolean).join(' | ')
+  } catch {
+    problems = 'بخشی از اطلاعات (مثل عکس‌ها یا خدمت‌ها) ذخیره نشد؛ از پنل بررسی کنید.'
+  }
+  // تلاش دوباره «آدرس تکراری» می‌دهد، پس وارد پنل می‌شویم و آنجا هشدار می‌دهیم
   if (problems) sessionStorage.setItem('taima_publish_warning', `کسب‌وکار ساخته شد ولی ${problems}`)
   return { ok: true }
 }

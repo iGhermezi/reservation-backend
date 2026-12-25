@@ -15,12 +15,27 @@ const busy = ref(false)
 if (!p.slug) p.slug = 'b-' + Math.random().toString(36).slice(2, 8)
 const slugOk = computed(() => /^[a-z0-9]+(-[a-z0-9]+)*$/.test(p.slug) && p.slug.length >= 3 && p.slug.length <= 30)
 async function finish() {
+  if (busy.value || done.value) return // جلوگیری از دوبار ساخته شدن
   if (!slugOk.value) p.slug = 'b-' + Math.random().toString(36).slice(2, 8)
   busy.value = true
-  const saved = await publishPage()
-  busy.value = false
-  if (!saved) err.value = publishPage.lastError || 'ذخیره‌ی صفحه ممکن نشد، دوباره تلاش کنید.'
-  else window.location.assign(`${import.meta.env.BASE_URL}panel/`)
+  err.value = ''
+  let saved = false
+  try {
+    saved = await publishPage()
+  } catch {
+    publishPage.lastError = ''
+  }
+  if (!saved) {
+    busy.value = false
+    err.value = publishPage.lastError || 'ذخیره‌ی صفحه ممکن نشد، دوباره تلاش کنید.'
+    return
+  }
+  done.value = true // busy روشن می‌ماند تا صفحه عوض شود
+  sessionStorage.setItem('taima_publish_success', 'کسب‌وکار شما منتشر شد.')
+  setTimeout(() => {
+    sessionStorage.removeItem('taima_setup_draft')
+    window.location.assign(`${import.meta.env.BASE_URL}panel/`)
+  }, 1500)
 }
 
 const fa = (n) => Number(n).toLocaleString('fa-IR')
@@ -183,11 +198,11 @@ const ready = computed(() => !issue.value)
       </div>
     </div>
 
-    <p class="sc-hint" :class="{ err: issue || err, 'pf-ok': done }">{{ err || issue || (done ? 'پروفایل ثبت شد. ثبت‌نام کسب‌وکار شما تکمیل است.' : 'فقط نام تجاری لازم است؛ بقیه را بعداً از پنل هم می‌توانید کامل کنید.') }}</p>
+    <p class="sc-hint" :class="{ err: issue || err, 'pf-ok': done }">{{ done ? 'کسب‌وکار شما منتشر شد. در حال رفتن به پنل…' : err || issue || 'فقط نام تجاری لازم است؛ بقیه را بعداً از پنل هم می‌توانید کامل کنید.' }}</p>
 
     <div class="sc-foot">
-      <button type="button" class="sc-back" @click="router.push({ name: 'business-pricing' })">بازگشت</button>
-      <button type="button" class="sc-next" :disabled="!ready || busy" @click="finish">{{ busy ? 'در حال ثبت…' : 'ثبت و مشاهده‌ی پیش‌نمایش' }}</button>
+      <button type="button" class="sc-back" :disabled="busy" @click="router.push({ name: 'business-pricing' })">بازگشت</button>
+      <button type="button" class="sc-next" :disabled="!ready || busy" @click="finish">{{ done ? 'منتشر شد ✓' : busy ? 'در حال ثبت…' : 'ثبت و انتشار' }}</button>
     </div>
   </SetupFrame>
 </template>
