@@ -1,4 +1,5 @@
 <script setup>
+import { fullAddress } from '../../../utils/address.js'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
@@ -151,7 +152,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); map?.remov
               </div>
               <div v-if="loc?.province" class="pp-box">
                 <h4>موقعیت مکانی</h4>
-                <p class="pp-addr"><svg viewBox="0 0 24 24"><path :d="IC.pin" /></svg>{{ loc.province }}<template v-if="loc.city">، {{ loc.city }}</template><template v-if="loc.address">، {{ loc.address }}</template></p>
+                <p class="pp-addr"><svg viewBox="0 0 24 24"><path :d="IC.pin" /></svg>{{ fullAddress(loc) }}</p>
                 <div v-if="loc.pin" class="pp-map"><div ref="mapEl" /><a :href="`https://www.google.com/maps?q=${loc.pin.lat},${loc.pin.lng}`" target="_blank" rel="noopener">مسیریابی</a></div>
                 <p v-else class="pp-note">{{ MODES[loc.mode] }}</p>
               </div>
